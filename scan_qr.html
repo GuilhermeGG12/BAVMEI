@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Scan WhatsApp QR</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background: #f0f2f5;
+        }
+
+        .card {
+            background: white;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        #qrcode {
+            margin: 20px auto;
+        }
+
+        .status {
+            margin-top: 20px;
+            color: #666;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h2>Balcão MEI - Conectar WhatsApp</h2>
+        <div style="text-align: left; margin: 20px auto; max-width: 300px; font-size: 14px; color: #333;">
+            <p><strong>Não use a câmera comum do celular!</strong></p>
+            <ol>
+                <li>Abra o WhatsApp no seu celular</li>
+                <li>Vá em <strong>Menu (⋮)</strong> ou <strong>Configurações</strong></li>
+                <li>Toque em <strong>Aparelhos Conectados</strong></li>
+                <li>Toque em <strong>Conectar um aparelho</strong></li>
+                <li>Aponte a câmera para este código:</li>
+            </ol>
+        </div>
+        <div id="qrcode"></div>
+        <div class="status" id="status">Carregando...</div>
+    </div>
+
+    <script>
+        const qrDiv = document.getElementById("qrcode");
+        const statusDiv = document.getElementById("status");
+        let lastQr = "";
+
+        async function updateQR() {
+            try {
+                // Tenta conectar na porta 3006 (onde rodamos o serviço)
+                const res = await fetch('http://localhost:3006/qr');
+                const data = await res.json();
+
+                if (data.qr && data.qr !== lastQr) {
+                    lastQr = data.qr;
+                    qrDiv.innerHTML = "";
+                    new QRCode(qrDiv, data.qr);
+                    statusDiv.innerHTML = "QR Code atualizado! Escaneie agora.";
+                    statusDiv.style.color = "green";
+                } else if (!data.qr && data.status === 'connected') {
+                    qrDiv.innerHTML = "✅";
+                    statusDiv.innerHTML = "Conectado com sucesso!";
+                    statusDiv.style.color = "blue";
+                } else if (!data.qr) {
+                    statusDiv.innerHTML = "Aguardando geração do QR Code..." + data.status;
+                }
+            } catch (e) {
+                statusDiv.innerHTML = "Erro ao conectar API: " + e.message;
+                statusDiv.style.color = "red";
+            }
+        }
+
+        // Atualiza a cada 2s
+        setInterval(updateQR, 2000);
+        updateQR();
+    </script>
+</body>
+
+</html>

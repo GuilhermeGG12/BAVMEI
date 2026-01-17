@@ -16,7 +16,7 @@ COPY . .
 RUN mkdir -p sessions
 
 # Porta da API
-EXPOSE 3001
+EXPOSE 3006
 
 # Comando de início
 CMD ["npm", "start"]

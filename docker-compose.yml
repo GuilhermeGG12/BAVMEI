@@ -9,9 +9,10 @@ services:
     container_name: whatsapp-service
     restart: unless-stopped
     ports:
-      - "${WHATSAPP_SERVICE_PORT:-3001}:3001"
+      - "${WHATSAPP_SERVICE_PORT:-3006}:3006"
     environment:
       - NODE_ENV=${NODE_ENV:-development}
+      - WHATSAPP_SERVICE_PORT=3006
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - CORE_SERVICE_URL=http://core-service:8000

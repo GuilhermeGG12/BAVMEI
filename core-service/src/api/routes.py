@@ -1,0 +1,192 @@
+"""
+API Routes - Core Service
+"""
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from typing import Optional
+
+import httpx
+from src import database as db
+from src import redis_client as cache
+from src.config import settings
+
+router = APIRouter()
+
+
+# =========================================
+# SCHEMAS
+# =========================================
+
+class AtendimentoResponse(BaseModel):
+    id: str
+    phone: str
+    cnpj: Optional[str]
+    razao_social: Optional[str]
+    status: str
+    created_at: str
+
+
+class SendMessageRequest(BaseModel):
+    phone: str
+    message: str
+    consultor_id: Optional[str] = None
+
+
+# =========================================
+# ENDPOINTS
+# =========================================
+
+@router.get("/atendimentos")
+async def listar_atendimentos(status: Optional[str] = None):
+    """Lista atendimentos (para painel admin)"""
+    
+    if status:
+        query = """
+            SELECT id, phone, cnpj, razao_social, status, created_at
+            FROM atendimentos
+            WHERE status = $1
+            ORDER BY created_at DESC
+            LIMIT 50
+        """
+        rows = await db.fetch_all(query, status)
+    else:
+        query = """
+            SELECT id, phone, cnpj, razao_social, status, created_at
+            FROM atendimentos
+            ORDER BY created_at DESC
+            LIMIT 50
+        """
+        rows = await db.fetch_all(query)
+    
+    return [dict(row) for row in rows]
+
+
+@router.get("/atendimentos/{atendimento_id}")
+async def get_atendimento(atendimento_id: str):
+    """Retorna detalhes de um atendimento"""
+    
+    query = """
+        SELECT * FROM atendimentos WHERE id = $1
+    """
+    row = await db.fetch_one(query, atendimento_id)
+    
+    if not row:
+        raise HTTPException(status_code=404, detail="Atendimento não encontrado")
+    
+    return dict(row)
+
+
+@router.get("/atendimentos/{atendimento_id}/mensagens")
+async def get_mensagens(atendimento_id: str):
+    """Retorna mensagens de um atendimento"""
+    
+    query = """
+        SELECT id, sender, content, created_at
+        FROM mensagens
+        WHERE atendimento_id = $1
+        ORDER BY created_at ASC
+    """
+    rows = await db.fetch_all(query, atendimento_id)
+    
+    return [dict(row) for row in rows]
+
+
+@router.post("/atendimentos/{atendimento_id}/mensagens")
+async def enviar_mensagem(atendimento_id: str, request: SendMessageRequest):
+    """Consultor envia mensagem para o cliente"""
+    
+    # 1. Busca detalhes do atendimento (para pegar o phone)
+    atendimento = await get_atendimento(atendimento_id)
+    phone = atendimento["phone"]
+    
+    # 2. Salva no banco de dados
+    query = """
+        INSERT INTO mensagens (atendimento_id, sender, content)
+        VALUES ($1, 'consultant', $2)
+        RETURNING id
+    """
+    await db.execute(query, atendimento_id, request.message)
+    
+    # 3. Encaminha para o WhatsApp Service
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(
+                f"{settings.whatsapp_service_url}/send-from-admin",
+                json={
+                    "phone": phone,
+                    "message": request.message,
+                    "consultorId": request.consultor_id
+                }
+            )
+            if resp.status_code != 200:
+                print(f"❌ Erro ao enviar para WhatsApp Service: {resp.text}")
+                # Não explode aqui para não perder o registro no banco
+    except Exception as e:
+        print(f"❌ Falha de conexão com WhatsApp Service: {e}")
+
+    return {"success": True}
+
+
+@router.post("/atendimentos/{atendimento_id}/assumir")
+async def assumir_atendimento(atendimento_id: str, consultor_id: str):
+    """Consultor assume um atendimento"""
+    
+    # 1. Busca o telefone antes de atualizar
+    atendimento = await db.fetch_one(
+        "SELECT phone FROM atendimentos WHERE id = $1", 
+        atendimento_id
+    )
+    if not atendimento:
+        raise HTTPException(status_code=404, detail="Atendimento não encontrado")
+    
+    phone = atendimento["phone"]
+    
+    # 2. Atualiza status no Banco de Dados
+    query = """
+        UPDATE atendimentos
+        SET status = 'human', consultor_id = $1
+        WHERE id = $2
+        RETURNING id
+    """
+    row = await db.fetch_one(query, consultor_id, atendimento_id)
+    
+    # 3. Atualiza estado no Redis para o WhatsApp Service ignorar o bot
+    await cache.set_state(phone, "TRANSFERRED")
+    
+    return {"success": True, "atendimento_id": atendimento_id}
+
+
+@router.post("/atendimentos/{atendimento_id}/resolver")
+async def resolver_atendimento(atendimento_id: str):
+    """Marca atendimento como resolvido"""
+    
+    # Busca phone para limpar estado
+    row = await db.fetch_one(
+        "SELECT phone FROM atendimentos WHERE id = $1", 
+        atendimento_id
+    )
+    
+    if not row:
+        raise HTTPException(status_code=404, detail="Atendimento não encontrado")
+    
+    phone = row["phone"]
+    
+    # Atualiza no banco
+    await db.execute("""
+        UPDATE atendimentos
+        SET status = 'resolved', resolved_at = NOW()
+        WHERE id = $1
+    """, atendimento_id)
+    
+    # Limpa estado no Redis
+    await cache.clear_session(phone)
+    
+    # Envia mensagem de encerramento
+    from src.services.whatsapp import send_message
+    await send_message(
+        phone, 
+        "✅ Seu atendimento foi concluído! Precisando, é só chamar. Obrigado! 🙏"
+    )
+    
+    return {"success": True}

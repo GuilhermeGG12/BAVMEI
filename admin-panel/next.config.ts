@@ -1,11 +1,13 @@
 import type { NextConfig } from "next";
 
+const coreServiceUrl = process.env.CORE_SERVICE_URL || 'http://127.0.0.1:8000';
+
 const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
         source: '/api/:path*',
-        destination: 'http://127.0.0.1:8000/api/:path*' // Proxy para Core Service
+        destination: `${coreServiceUrl}/api/:path*` // Proxy para Core Service
       }
     ]
   }

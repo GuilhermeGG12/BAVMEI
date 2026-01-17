@@ -45,13 +45,18 @@ CREATE INDEX idx_atendimentos_phone ON atendimentos(phone);
 CREATE INDEX idx_atendimentos_status ON atendimentos(status);
 CREATE INDEX idx_atendimentos_consultor ON atendimentos(consultor_id);
 
+-- Unique constraint para evitar duplicatas de atendimentos ativos
+CREATE UNIQUE INDEX idx_atendimentos_phone_active 
+    ON atendimentos(phone) 
+    WHERE status NOT IN ('resolved');
+
 -- =============================================
 -- TABELA: mensagens
 -- =============================================
 CREATE TABLE mensagens (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     atendimento_id UUID NOT NULL REFERENCES atendimentos(id) ON DELETE CASCADE,
-    sender VARCHAR(10) NOT NULL CHECK (sender IN ('cliente', 'bot', 'consultor')),
+    sender VARCHAR(10) NOT NULL CHECK (sender IN ('cliente', 'bot', 'consultor', 'user', 'consultant')),
     content TEXT NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

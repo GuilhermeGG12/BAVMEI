@@ -190,3 +190,69 @@ async def resolver_atendimento(atendimento_id: str):
     )
     
     return {"success": True}
+
+
+# =========================================
+# ENDPOINTS DE DESENVOLVIMENTO (FAKE PAYMENT)
+# =========================================
+
+@router.get("/dev/payments")
+async def listar_pagamentos_pendentes():
+    """
+    Lista pagamentos pendentes (apenas em PAYMENT_MODE=fake)
+    Útil para UI de simulação de pagamentos
+    """
+    from src.services.payment import get_pending_payments, get_payment_mode, PaymentMode
+    
+    mode = get_payment_mode()
+    
+    return {
+        "payment_mode": mode.value,
+        "payments": await get_pending_payments() if mode == PaymentMode.FAKE else []
+    }
+
+
+@router.post("/dev/simulate-payment")
+async def simular_pagamento(phone: Optional[str] = None, payment_id: Optional[str] = None):
+    """
+    Simula aprovação de pagamento (apenas em PAYMENT_MODE=fake)
+    
+    Pode passar phone ou payment_id
+    """
+    from src.services.payment import simulate_payment_approval, get_payment_mode, PaymentMode
+    
+    mode = get_payment_mode()
+    
+    if mode != PaymentMode.FAKE:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Simulação só disponível em PAYMENT_MODE=fake (atual: {mode.value})"
+        )
+    
+    if not phone and not payment_id:
+        raise HTTPException(status_code=400, detail="Informe phone ou payment_id")
+    
+    success = await simulate_payment_approval(phone=phone, payment_id=payment_id)
+    
+    if not success:
+        raise HTTPException(status_code=404, detail="Pagamento não encontrado")
+    
+    return {"success": True, "message": "Pagamento simulado com sucesso"}
+
+
+@router.get("/dev/payment-mode")
+async def get_payment_mode_info():
+    """Retorna o modo de pagamento atual"""
+    from src.services.payment import get_payment_mode
+    
+    mode = get_payment_mode()
+    
+    return {
+        "mode": mode.value,
+        "description": {
+            "fake": "Simulação completa - sem gateway real",
+            "sandbox": "Mercado Pago Sandbox",
+            "production": "Mercado Pago Produção"
+        }.get(mode.value, "Desconhecido")
+    }
+

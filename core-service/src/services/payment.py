@@ -2,9 +2,12 @@
 Serviço de Pagamento
 
 Integração com Mercado Pago para geração de Pix
+Suporta modo fake para desenvolvimento/testes
 """
 
+import logging
 from typing import Optional
+from enum import Enum
 import httpx
 
 from src.config import settings
@@ -12,10 +15,46 @@ from src import database as db
 from src import redis_client as cache
 from src.services.whatsapp import send_message
 
+logger = logging.getLogger(__name__)
+
+
+class PaymentMode(Enum):
+    """Modos de operação do serviço de pagamento"""
+    FAKE = "fake"           # Simulação completa (sem gateway real)
+    SANDBOX = "sandbox"     # Mercado Pago sandbox
+    PRODUCTION = "production"  # Mercado Pago produção
+
+
+def get_payment_mode() -> PaymentMode:
+    """Determina o modo de pagamento baseado nas configurações"""
+    mode = getattr(settings, 'payment_mode', None)
+    
+    if mode:
+        try:
+            return PaymentMode(mode.lower())
+        except ValueError:
+            pass
+    
+    # Fallback: se não tem token, usa fake
+    if not settings.mercadopago_access_token:
+        return PaymentMode.FAKE
+    
+    return PaymentMode.SANDBOX
+
+
+# QR Code fake em base64 (imagem PNG simples de placeholder)
+FAKE_QR_CODE_BASE64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAIQAAACECAYAAABRRIOnAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6"
+    "JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABmJLR0QA/wD/AP+gvaeTAAAAB3RJTUUH"
+    "6gERDwcV7dL4IQAAB0lJREFUeNrtnduS2zAMQ5P//+h0Z2YnsSWRIEn5ZR/atGNdDiRY8uPxeDweHh7v"
+    "+Hj8+u/H4/F4PD9+vf/348f/PV+ft/7+p+e9/39+3f+el/bx9XHtub8db/1d/J0/X9b63Ou/e71+/f31"
+    "3FuPO/b+tu86zvV89vF9/3nWxwTAHwGIv97/+8MP+MePj/8A+u/30/P6+8/Pe33e+vtfn9f+/vV11v+v"
+)
+
 
 async def create_pix_payment(phone: str, cnpj: str) -> Optional[dict]:
     """
-    Cria cobrança Pix no Mercado Pago
+    Cria cobrança Pix
     
     Retorna:
     - copia_cola: código Pix copia e cola
@@ -23,10 +62,39 @@ async def create_pix_payment(phone: str, cnpj: str) -> Optional[dict]:
     - payment_id: ID do pagamento
     """
     
-    # Se não tem token, simula pagamento (dev mode)
-    if not settings.mercadopago_access_token:
-        print("⚠️ Modo DEV: Simulando pagamento")
-        return await _simulate_payment(phone, cnpj)
+    mode = get_payment_mode()
+    
+    if mode == PaymentMode.FAKE:
+        logger.warning("⚠️ PAYMENT_MODE=fake - Usando pagamento simulado")
+        return await _create_fake_payment(phone, cnpj)
+    
+    # Mercado Pago (sandbox ou production)
+    return await _create_mercadopago_payment(phone, cnpj, mode)
+
+
+async def _create_fake_payment(phone: str, cnpj: str) -> dict:
+    """Cria pagamento fake para desenvolvimento/testes"""
+    
+    import uuid
+    payment_id = f"FAKE_{uuid.uuid4().hex[:8].upper()}"
+    
+    logger.info(f"💳 [FAKE] Criando pagamento {payment_id} para {phone}")
+    
+    result = {
+        "payment_id": payment_id,
+        "copia_cola": f"00020126580014BR.GOV.BCB.PIX0136{payment_id}5204000053039865802BR5925BALCAO_MEI6009SAO_PAULO62070503***6304FAKE",
+        "qrcode_base64": f"data:image/png;base64,{FAKE_QR_CODE_BASE64}",
+        "mode": "fake",
+        "auto_approve_seconds": 0,  # 0 = não auto-aprova, precisa chamar endpoint
+    }
+    
+    await _save_payment(phone, cnpj, result)
+    
+    return result
+
+
+async def _create_mercadopago_payment(phone: str, cnpj: str, mode: PaymentMode) -> Optional[dict]:
+    """Cria pagamento real no Mercado Pago"""
     
     try:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -56,49 +124,19 @@ async def create_pix_payment(phone: str, cnpj: str) -> Optional[dict]:
                     "payment_id": str(data.get("id")),
                     "copia_cola": pix_info.get("qr_code"),
                     "qrcode_base64": pix_info.get("qr_code_base64"),
+                    "mode": mode.value,
                 }
                 
-                # Salva no banco
                 await _save_payment(phone, cnpj, result)
                 
                 return result
             
-            print(f"❌ Erro Mercado Pago: {response.status_code} - {response.text}")
+            logger.error(f"❌ Erro Mercado Pago: {response.status_code} - {response.text}")
             return None
             
     except Exception as e:
-        print(f"❌ Erro ao criar pagamento: {e}")
+        logger.error(f"❌ Erro ao criar pagamento: {e}")
         return None
-
-
-async def _simulate_payment(phone: str, cnpj: str) -> dict:
-    """Simula pagamento para ambiente de desenvolvimento"""
-    
-    import uuid
-    payment_id = str(uuid.uuid4())[:8]
-    
-    result = {
-        "payment_id": payment_id,
-        "copia_cola": f"00020126580014BR.GOV.BCB.PIX0136{payment_id}-simulado5204000053039865802BR5925BALCAO_MEI6009SAO_PAULO62070503***6304",
-        "qrcode_base64": None,
-    }
-    
-    await _save_payment(phone, cnpj, result)
-    
-    # Simula confirmação automática após 5 segundos (para testes)
-    import asyncio
-    asyncio.create_task(_auto_approve_dev(phone, payment_id))
-    
-    return result
-
-
-async def _auto_approve_dev(phone: str, payment_id: str):
-    """Auto-aprova pagamento em dev após delay"""
-    import asyncio
-    await asyncio.sleep(5)
-    
-    print(f"💰 [DEV] Auto-aprovando pagamento {payment_id}")
-    await handle_payment_approved(phone)
 
 
 async def _save_payment(phone: str, cnpj: str, pix_data: dict):
@@ -117,14 +155,77 @@ async def _save_payment(phone: str, cnpj: str, pix_data: dict):
         """, atendimento["id"], pix_data["payment_id"], settings.atendimento_valor, pix_data["copia_cola"])
 
 
+# =============================================================================
+# SIMULAÇÃO DE PAGAMENTO (para testes)
+# =============================================================================
+
+async def simulate_payment_approval(phone: str = None, payment_id: str = None) -> bool:
+    """
+    Simula aprovação de pagamento (para testes/dev)
+    
+    Pode ser chamado por phone ou payment_id
+    Retorna True se encontrou e aprovou, False caso contrário
+    """
+    mode = get_payment_mode()
+    
+    if mode != PaymentMode.FAKE:
+        logger.warning(f"⚠️ simulate_payment_approval chamado em modo {mode.value} - ignorando")
+        return False
+    
+    if phone:
+        logger.info(f"💰 [FAKE] Simulando aprovação para phone={phone}")
+        await handle_payment_approved(phone)
+        return True
+    
+    if payment_id:
+        payment = await db.fetch_one(
+            """SELECT p.*, a.phone 
+               FROM pagamentos p 
+               JOIN atendimentos a ON a.id = p.atendimento_id 
+               WHERE p.external_id = $1""",
+            payment_id
+        )
+        
+        if payment:
+            logger.info(f"💰 [FAKE] Simulando aprovação para payment_id={payment_id}")
+            await handle_payment_approved(payment["phone"])
+            return True
+    
+    return False
+
+
+async def get_pending_payments() -> list:
+    """Lista pagamentos pendentes (para UI de simulação)"""
+    
+    payments = await db.fetch_all("""
+        SELECT p.external_id, p.valor_centavos, p.created_at, a.phone, a.razao_social
+        FROM pagamentos p
+        JOIN atendimentos a ON a.id = p.atendimento_id
+        WHERE p.status = 'pending'
+        ORDER BY p.created_at DESC
+        LIMIT 50
+    """)
+    
+    return [dict(p) for p in payments] if payments else []
+
+
+# =============================================================================
+# HANDLERS DE WEBHOOK
+# =============================================================================
+
 async def handle_payment_update(payment_id: str):
     """
     Processa atualização de pagamento (webhook)
     """
+    mode = get_payment_mode()
+    
+    if mode == PaymentMode.FAKE:
+        logger.warning(f"⚠️ Webhook recebido em modo FAKE - ignorando (use simulate_payment_approval)")
+        return
+    
     # TODO: Buscar status real no Mercado Pago
     # Por enquanto, assume aprovado
     
-    # Busca pagamento no banco
     payment = await db.fetch_one(
         "SELECT p.*, a.phone FROM pagamentos p JOIN atendimentos a ON a.id = p.atendimento_id WHERE p.external_id = $1",
         payment_id

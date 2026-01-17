@@ -17,7 +17,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR">
-      <body className={`${inter.className} flex h-screen bg-[#f3f4f6] overflow-hidden`}>
+      <body className={`${inter.className} flex h-screen bg-[#f3f4f6] overflow-hidden`} suppressHydrationWarning={true}>
         <Sidebar />
         <main className="flex-1 overflow-auto relative w-full h-full">
           {children}

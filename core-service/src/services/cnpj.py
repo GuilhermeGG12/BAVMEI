@@ -30,7 +30,8 @@ async def consultar_cnpj(cnpj: str) -> Optional[dict]:
     
     if cached:
         print(f"📦 CNPJ {cnpj} encontrado no cache")
-        return cached["dados"]
+        import json
+        return json.loads(cached["dados"]) if isinstance(cached["dados"], str) else cached["dados"]
     
     # Consulta API
     try:

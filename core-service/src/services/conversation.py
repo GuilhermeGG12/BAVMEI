@@ -56,6 +56,12 @@ async def process_message(phone: str, message: str) -> Optional[str]:
     if not state:
         return "Atendimento iniciado" # Retorno simples pois handle_initial já respondeu
     
+    # Verifica se usuário pediu transbordo humano (Global Interceptor)
+    from src.services.transbordo import check_message_needs_human, transfer_to_human
+    
+    if await check_message_needs_human(message) and state != State.TRANSFERRED:
+        return await transfer_to_human(phone, "Solicitado pelo cliente via chat")
+    
     # Roteamento por estado
     handlers = {
         State.INITIAL: handle_initial,

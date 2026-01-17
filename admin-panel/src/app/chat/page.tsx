@@ -39,13 +39,24 @@ export default function ChatPage() {
         socket.on('new_message', (data: any) => {
             console.log('socket[new_message]:', data);
 
-            // Atualiza lista de atendimentos (se a conversa existe)
-            setAtendimentos(prev => prev.map(at => {
-                if (at.phone === data.phone) {
-                    return { ...at, lastMsg: data.content, unread: (at.unread || 0) + 1 };
+            // Verifica se a conversa já existe na lista
+            setAtendimentos(prev => {
+                const exists = prev.some(at => at.phone === data.phone);
+
+                if (!exists) {
+                    // Nova conversa: refetch da lista para obter dados completos
+                    fetchAtendimentos();
+                    return prev;
                 }
-                return at;
-            }));
+
+                // Atualiza conversa existente
+                return prev.map(at => {
+                    if (at.phone === data.phone) {
+                        return { ...at, lastMsg: data.content, unread: (at.unread || 0) + 1 };
+                    }
+                    return at;
+                });
+            });
 
             // Se for o atendimento selecionado, adiciona na janela de chat
             if (selectedAtendimento?.phone === data.phone) {

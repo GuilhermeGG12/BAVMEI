@@ -1,0 +1,130 @@
+services:
+  # =========================================
+  # WHATSAPP SERVICE (Node.js + Baileys)
+  # =========================================
+  whatsapp-service:
+    build:
+      context: ./whatsapp-service
+      dockerfile: Dockerfile
+    container_name: whatsapp-service
+    restart: unless-stopped
+    ports:
+      - "${WHATSAPP_SERVICE_PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - CORE_SERVICE_URL=http://core-service:8000
+    volumes:
+      - whatsapp_sessions:/app/sessions
+    depends_on:
+      - redis
+      - core-service
+    networks:
+      - balcao-network
+
+  # =========================================
+  # CORE SERVICE (Python + FastAPI)
+  # =========================================
+  core-service:
+    build:
+      context: ./core-service
+      dockerfile: Dockerfile
+    container_name: core-service
+    restart: unless-stopped
+    ports:
+      - "${CORE_SERVICE_PORT:-8000}:8000"
+    environment:
+      - PYTHON_ENV=${PYTHON_ENV:-development}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB:-balcao_mei}
+      - POSTGRES_USER=${POSTGRES_USER:-balcao}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - MERCADOPAGO_ACCESS_TOKEN=${MERCADOPAGO_ACCESS_TOKEN}
+      - WHATSAPP_SERVICE_URL=http://whatsapp-service:3001
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - balcao-network
+
+  # =========================================
+  # ADMIN PANEL (Next.js)
+  # =========================================
+  admin-panel:
+    build:
+      context: ./admin-panel
+      dockerfile: Dockerfile
+    container_name: admin-panel
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_PANEL_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
+      - CORE_SERVICE_URL=http://core-service:8000
+    depends_on:
+      - core-service
+    networks:
+      - balcao-network
+
+  # =========================================
+  # POSTGRESQL
+  # =========================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: balcao-postgres
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-balcao_mei}
+      - POSTGRES_USER=${POSTGRES_USER:-balcao}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-balcao} -d ${POSTGRES_DB:-balcao_mei}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - balcao-network
+
+  # =========================================
+  # REDIS
+  # =========================================
+  redis:
+    image: redis:7-alpine
+    container_name: balcao-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - balcao-network
+
+# =========================================
+# VOLUMES
+# =========================================
+volumes:
+  postgres_data:
+  redis_data:
+  whatsapp_sessions:
+
+# =========================================
+# NETWORKS
+# =========================================
+networks:
+  balcao-network:
+    driver: bridge

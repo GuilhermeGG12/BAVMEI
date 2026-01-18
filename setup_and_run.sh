@@ -44,6 +44,14 @@ fuser -k 8000/tcp 3006/tcp 3000/tcp 8080/tcp 2>/dev/null || true
 # 2. Infraestrutura (Postgres e Redis via Docker)
 echo -e "${YELLOW}🐳 Subindo Banco de Dados e Redis (Docker)...${NC}"
 docker compose up -d postgres redis
+sleep 3
+
+# 2.1 Migração do banco (aplica alterações de schema)
+echo -e "${YELLOW}🔧 Aplicando migrações do banco...${NC}"
+docker exec balcao-postgres psql -U balcao -d balcao -c "
+  ALTER TABLE mensagens DROP CONSTRAINT IF EXISTS mensagens_sender_check;
+  ALTER TABLE mensagens ADD CONSTRAINT mensagens_sender_check CHECK (sender IN ('cliente', 'bot', 'consultor', 'user', 'consultant'));
+" 2>/dev/null || echo "  (Tabela ainda não existe, será criada pelo init-db.sql)"
 
 # 3. Core Service (Python)
 echo -e "${GREEN}🐍 Configurando Core Service...${NC}"

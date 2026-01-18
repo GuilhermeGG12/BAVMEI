@@ -30,7 +30,8 @@ async def consultar_cnpj(cnpj: str) -> Optional[dict]:
     
     if cached:
         print(f"📦 CNPJ {cnpj} encontrado no cache")
-        return cached["dados"]
+        import json
+        return json.loads(cached["dados"]) if isinstance(cached["dados"], str) else cached["dados"]
     
     # Consulta API
     try:
@@ -42,7 +43,7 @@ async def consultar_cnpj(cnpj: str) -> Optional[dict]:
             if response.status_code == 200:
                 dados = response.json()
                 
-                # Formata resposta
+                # Formata resposta com campos de optante
                 result = {
                     "cnpj": dados.get("cnpj"),
                     "nome": dados.get("razao_social"),
@@ -53,6 +54,11 @@ async def consultar_cnpj(cnpj: str) -> Optional[dict]:
                     "municipio": dados.get("municipio"),
                     "data_inicio": dados.get("data_inicio_atividade"),
                     "cnae_principal": dados.get("cnae_fiscal_descricao"),
+                    # Campos de optante MEI/Simples
+                    "opcao_pelo_mei": dados.get("opcao_pelo_mei", False),
+                    "opcao_pelo_simples": dados.get("opcao_pelo_simples", False),
+                    "data_opcao_mei": dados.get("data_opcao_pelo_mei"),
+                    "data_exclusao_mei": dados.get("data_exclusao_do_mei"),
                 }
                 
                 import json
@@ -64,7 +70,9 @@ async def consultar_cnpj(cnpj: str) -> Optional[dict]:
                     ON CONFLICT (cnpj) DO UPDATE SET dados = $2::jsonb, consultado_em = NOW()
                 """, cnpj, json.dumps(result))
                 
-                print(f"✅ CNPJ {cnpj} consultado: {result['nome']}")
+                # Log mais informativo
+                mei_status = "✅ MEI" if result["opcao_pelo_mei"] else "❌ Não MEI"
+                print(f"✅ CNPJ {cnpj} consultado: {result['nome']} | {mei_status}")
                 return result
             
             elif response.status_code == 404:
@@ -81,6 +89,10 @@ async def consultar_cnpj(cnpj: str) -> Optional[dict]:
 
 
 async def is_mei(dados: dict) -> bool:
-    """Verifica se o CNPJ é MEI"""
-    tipo = dados.get("tipo", "").upper()
-    return "MEI" in tipo or "MICROEMPREENDEDOR" in tipo
+    """Verifica se o CNPJ é MEI ativo"""
+    return dados.get("opcao_pelo_mei", False) == True
+
+
+async def is_optante_simples(dados: dict) -> bool:
+    """Verifica se o CNPJ é optante do Simples Nacional"""
+    return dados.get("opcao_pelo_simples", False) == True

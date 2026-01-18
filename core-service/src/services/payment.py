@@ -237,7 +237,7 @@ async def handle_payment_update(payment_id: str):
 
 async def handle_payment_approved(phone: str):
     """
-    Processa pagamento aprovado - libera fluxo
+    Processa pagamento aprovado - roteia para fluxo correto
     """
     
     # Atualiza pagamento
@@ -251,18 +251,35 @@ async def handle_payment_approved(phone: str):
         )
     """, phone)
     
-    # Muda estado para aguardar credenciais
-    from src.services.conversation import State
-    await cache.set_state(phone, State.WAITING_CREDENTIALS)
+    # Busca sessão para saber se é MEI
+    session = await cache.get_session_data(phone) or {}
+    eh_mei = session.get("eh_mei", "false") == "true"  # Redis armazena como string
     
-    # Notifica cliente
-    response = (
-        "✅ *Pagamento confirmado!*\n\n"
-        "🔐 Agora preciso do seu *Código de Acesso* do Simples Nacional "
-        "para acessar o portal e verificar suas pendências.\n\n"
-        "📝 Digite o código abaixo (8 caracteres):\n\n"
-        "_Se você não tem o código, acesse:_\n"
-        "https://www8.receita.fazenda.gov.br/SimplesNacional/"
-    )
+    from src.services.conversation import State, MENU_SERVICOS
+    
+    if eh_mei:
+        # MEI → Menu de Serviços
+        await cache.set_state(phone, State.SERVICE_MENU)
+        
+        response = (
+            "✅ *Pagamento confirmado!*\n\n"
+            "Agora você tem acesso aos nossos serviços.\n\n"
+            + MENU_SERVICOS
+        )
+    else:
+        # Não-MEI → Transbordo para consultor
+        await cache.set_state(phone, State.TRANSFERRED)
+        
+        # Atualiza status do atendimento para 'waiting'
+        await db.execute("""
+            UPDATE atendimentos SET status = 'waiting'
+            WHERE phone = $1 AND status = 'bot'
+        """, phone)
+        
+        response = (
+            "✅ *Pagamento confirmado!*\n\n"
+            "👨‍💼 Um consultor entrará em contato em breve.\n"
+            "Aguarde a resposta no chat."
+        )
     
     await send_message(phone, response)

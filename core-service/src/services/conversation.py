@@ -344,22 +344,10 @@ async def handle_service_menu(phone: str, message: str, session: dict) -> str:
         await send_message(phone, response)
         return response
     
-    # Opção 1 - Emitir DAS (Bot faz)
-    if msg == "1":
-        await cache.set_state(phone, State.WAITING_DAS_CODE)
-        response = (
-            "🔐 Para acessar o portal do Simples Nacional, preciso do seu *Código de Acesso*.\n\n"
-            "É um código de 8 caracteres que você gera em:\n"
-            "https://www8.receita.fazenda.gov.br/simplesnacional/\n\n"
-            "Se não tiver, digite *AJUDA* que te explico como gerar.\n"
-            "Ou digite seu código abaixo:"
-        )
-        await send_message(phone, response)
-        return response
-    
-    # Opções 2-6 - Transbordo
-    if msg in ["2", "3", "4", "5", "6"]:
+    # Opções 1-6 - Todas vão para transbordo (DAS automático pendente por CAPTCHA)
+    if msg in ["1", "2", "3", "4", "5", "6"]:
         servicos = {
+            "1": "Emissão de DAS",
             "2": "DASN (declaração anual)",
             "3": "Nota Fiscal",
             "4": "Regularização CNPJ",

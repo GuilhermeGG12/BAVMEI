@@ -27,28 +27,26 @@ export function Sidebar() {
     const socketRef = useRef<Socket | null>(null);
 
     useEffect(() => {
-        // Buscar contador inicial
-        fetch('/api/metrics/today')
-            .then(res => res.json())
-            .then(data => setAguardando(data.aguardando))
-            .catch(err => console.error('Erro ao buscar métricas:', err));
+        // Buscar contador inicial e quando mudar de página
+        const fetchMetrics = () => {
+            fetch('/api/metrics/today')
+                .then(res => res.json())
+                .then(data => setAguardando(data.aguardando))
+                .catch(err => console.error('Erro ao buscar métricas:', err));
+        };
+
+        fetchMetrics();
 
         // Socket.IO para atualizar contador em tempo real
         const socket = io('http://localhost:3006');
         socketRef.current = socket;
 
-        socket.on('new_message', () => {
-            // Refetch métricas
-            fetch('/api/metrics/today')
-                .then(res => res.json())
-                .then(data => setAguardando(data.aguardando))
-                .catch(err => console.error('Erro ao buscar métricas:', err));
-        });
+        socket.on('new_message', fetchMetrics);
 
         return () => {
             socket.disconnect();
         };
-    }, []);
+    }, [pathname]); // Re-busca quando mudar de página
 
     return (
         <aside className="w-64 bg-[#1a1a1a] text-gray-300 flex flex-col h-screen border-r border-[#333]">

@@ -90,6 +90,11 @@ export default function Home() {
       if (data.sender === 'cliente' || data.is_new_conversation) {
         playNotificationSound();
 
+        // Marca este atendimento como tendo atividade nova
+        if (data.atendimento_id) {
+          setNovosAtendimentos(prev => new Set(prev).add(data.atendimento_id));
+        }
+
         // Atualiza título da aba
         document.title = `🔔 Novo atendimento - Balcão MEI`;
         setTimeout(() => {

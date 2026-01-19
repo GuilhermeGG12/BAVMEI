@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X } from 'lucide-react';
+import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X, CheckCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { io, Socket } from 'socket.io-client';
+import { Modal } from '@/components/ui/Modal';
 
 interface Message {
     id: string;
@@ -34,6 +35,10 @@ export default function ChatPage() {
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const socketRef = useRef<Socket | null>(null);
+
+    // Modal states
+    const [showConfirmModal, setShowConfirmModal] = useState(false);
+    const [showSuccessModal, setShowSuccessModal] = useState(false);
 
     // 1. Conectar Socket.IO
     useEffect(() => {
@@ -205,11 +210,6 @@ export default function ChatPage() {
     const resolverAtendimento = async () => {
         if (!selectedAtendimento) return;
 
-        // Confirmação
-        if (!window.confirm('Tem certeza que deseja finalizar este atendimento?\n\nO cliente receberá uma mensagem de encerramento.')) {
-            return;
-        }
-
         setIsResolving(true);
         try {
             await fetch(`/api/atendimentos/${selectedAtendimento.id}/resolver`, {
@@ -227,12 +227,12 @@ export default function ChatPage() {
             setSelectedAtendimento(null);
             setMessages([]);
 
-            // Feedback visual
-            alert('✅ Atendimento finalizado com sucesso!\n\nO cliente foi notificado.');
+            // Fecha modal de confirmação e abre modal de sucesso
+            setShowConfirmModal(false);
+            setShowSuccessModal(true);
 
         } catch (err) {
             console.error('Erro ao resolver:', err);
-            alert('❌ Erro ao finalizar atendimento. Tente novamente.');
         } finally {
             setIsResolving(false);
         }
@@ -397,31 +397,34 @@ export default function ChatPage() {
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-3">
                             {selectedAtendimento.status === 'waiting' && (
                                 <button
                                     onClick={assumirAtendimento}
-                                    className="px-6 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-sm font-bold rounded-xl hover:from-amber-600 hover:to-amber-700 transition-all shadow-lg shadow-amber-500/30 hover:shadow-xl hover:scale-105 flex items-center gap-2 animate-pulse"
+                                    className="px-8 py-3 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-sm font-bold rounded-xl hover:from-amber-600 hover:to-amber-700 transition-all duration-300 shadow-lg shadow-amber-500/30 hover:shadow-xl hover:scale-105 hover:-translate-y-0.5 flex items-center gap-2 animate-pulse cursor-pointer active:scale-95"
                                 >
-                                    <Clock className="w-4 h-4" />
+                                    <Clock className="w-5 h-5" />
                                     Assumir Conversa
                                 </button>
                             )}
 
                             {selectedAtendimento.status === 'human' && (
-                                <div className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-200 rounded-xl">
-                                    <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
-                                    <span className="text-sm font-semibold text-emerald-700">Você está atendendo</span>
+                                <div className="flex items-center gap-3">
+                                    <div className="flex items-center gap-2 px-4 py-2.5 bg-emerald-50 border border-emerald-200 rounded-xl">
+                                        <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse"></div>
+                                        <span className="text-sm font-semibold text-emerald-700">Você está atendendo</span>
+                                    </div>
                                     <button
-                                        onClick={resolverAtendimento}
+                                        onClick={() => setShowConfirmModal(true)}
                                         disabled={isResolving}
                                         className={cn(
-                                            "ml-2 px-3 py-1 text-xs font-bold rounded-lg transition-all",
+                                            "px-6 py-3 text-sm font-bold rounded-xl transition-all duration-300 flex items-center gap-2 cursor-pointer",
                                             isResolving
                                                 ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                                                : "bg-emerald-500 text-white hover:bg-emerald-600"
+                                                : "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 shadow-lg shadow-emerald-500/30 hover:shadow-xl hover:scale-105 hover:-translate-y-0.5 active:scale-95"
                                         )}
                                     >
+                                        <CheckCircle className="w-5 h-5" />
                                         {isResolving ? 'Finalizando...' : 'Resolver'}
                                     </button>
                                 </div>
@@ -528,5 +531,26 @@ export default function ChatPage() {
                 </div>
             )}
         </div>
+
+            {/* Modal de Confirmação */ }
+    <Modal
+        isOpen={showConfirmModal}
+        onClose={() => setShowConfirmModal(false)}
+        onConfirm={resolverAtendimento}
+        title="Finalizar Atendimento?"
+        message="O cliente receberá uma mensagem de encerramento e a conversa será marcada como resolvida."
+        type="confirm"
+        confirmText="Sim, Finalizar"
+        cancelText="Cancelar"
+    />
+
+    {/* Modal de Sucesso */ }
+    <Modal
+        isOpen={showSuccessModal}
+        onClose={() => setShowSuccessModal(false)}
+        title="Atendimento Finalizado!"
+        message="O cliente foi notificado com uma mensagem de encerramento."
+        type="success"
+    />
     );
 }

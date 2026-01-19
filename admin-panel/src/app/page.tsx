@@ -107,6 +107,14 @@ export default function Home() {
     };
   }, []);
 
+  const clearNotification = (atendimentoId: string) => {
+    setNovosAtendimentos(prev => {
+      const newSet = new Set(prev);
+      newSet.delete(atendimentoId);
+      return newSet;
+    });
+  };
+
   const statusBadge = (status: string) => {
     const colors = {
       'bot': 'bg-blue-100 text-blue-800',

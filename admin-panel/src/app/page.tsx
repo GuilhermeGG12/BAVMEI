@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Users, DollarSign, MessageSquare, Clock, Loader2, ExternalLink, Bell } from "lucide-react";
 import Link from 'next/link';
 import { io, Socket } from 'socket.io-client';
+import { cn } from '@/lib/utils';
 
 interface Metrics {
   total_hoje: number;
@@ -27,6 +28,7 @@ export default function Home() {
   const [recentes, setRecentes] = useState<AtendimentoRecente[]>([]);
   const [loading, setLoading] = useState(true);
   const [aguardandoCount, setAguardandoCount] = useState(0);
+  const [novosAtendimentos, setNovosAtendimentos] = useState<Set<string>>(new Set());
   const socketRef = useRef<Socket | null>(null);
 
   const fetchData = async () => {
@@ -189,35 +191,62 @@ export default function Home() {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {recentes.length > 0 ? (
-                recentes.map((at) => (
-                  <tr key={at.id} className="hover:bg-gray-50/50">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-xs">
-                          {at.razao_social ? at.razao_social.substring(0, 1) : at.phone.substring(at.phone.length - 2)}
+                recentes.map((at) => {
+                  const hasNewActivity = novosAtendimentos.has(at.id);
+
+                  return (
+                    <tr
+                      key={at.id}
+                      className={cn(
+                        "hover:bg-gray-50/50 transition-all",
+                        hasNewActivity && "bg-amber-50/30 animate-pulse"
+                      )}
+                    >
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-xs relative">
+                            {at.razao_social ? at.razao_social.substring(0, 1) : at.phone.substring(at.phone.length - 2)}
+                            {hasNewActivity && (
+                              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white animate-ping"></span>
+                            )}
+                            {hasNewActivity && (
+                              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white"></span>
+                            )}
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2">
+                              <div className="font-medium text-gray-900">{at.razao_social || 'Cliente'}</div>
+                              {hasNewActivity && (
+                                <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold animate-pulse">
+                                  NOVO
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-gray-400">{at.phone}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="font-medium text-gray-900">{at.razao_social || 'Cliente'}</div>
-                          <div className="text-xs text-gray-400">{at.phone}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusBadge(at.status)}`}>
-                        {statusLabel(at.status)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-gray-500 max-w-xs truncate">
-                      {at.ultima_mensagem || 'Sem mensagens'}
-                    </td>
-                    <td className="px-6 py-4">
-                      <Link href={`/chat?atendimento_id=${at.id}`} className="text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1">
-                        Ver Conversa
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusBadge(at.status)}`}>
+                          {statusLabel(at.status)}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-gray-500 max-w-xs truncate">
+                        {at.ultima_mensagem || 'Sem mensagens'}
+                      </td>
+                      <td className="px-6 py-4">
+                        <Link
+                          href={`/chat?atendimento_id=${at.id}`}
+                          onClick={() => clearNotification(at.id)}
+                          className="text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1"
+                        >
+                          Ver Conversa
+                          <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={4} className="px-6 py-8 text-center text-gray-400 text-sm">

@@ -129,32 +129,46 @@ async def enviar_mensagem(atendimento_id: str, request: SendMessageRequest):
 
 
 @router.post("/atendimentos/{atendimento_id}/assumir")
-async def assumir_atendimento(atendimento_id: str, consultor_id: str):
+async def assumir_atendimento(atendimento_id: str, consultor_id: Optional[str] = None):
     """Consultor assume um atendimento"""
+    
+    print(f"🔵 [ASSUMIR] Iniciando - atendimento_id={atendimento_id}, consultor_id={consultor_id}")
     
     # 1. Busca o telefone antes de atualizar
     atendimento = await db.fetch_one(
-        "SELECT phone FROM atendimentos WHERE id = $1", 
+        "SELECT phone, status FROM atendimentos WHERE id = $1", 
         atendimento_id
     )
     if not atendimento:
+        print(f"❌ [ASSUMIR] Atendimento não encontrado: {atendimento_id}")
         raise HTTPException(status_code=404, detail="Atendimento não encontrado")
     
     phone = atendimento["phone"]
+    status_anterior = atendimento["status"]
+    print(f"🔵 [ASSUMIR] Encontrado - phone={phone}, status_atual={status_anterior}")
     
     # 2. Atualiza status no Banco de Dados
+    # NOTA: consultor_id fica NULL por enquanto até implementar autenticação
     query = """
         UPDATE atendimentos
-        SET status = 'human', consultor_id = $1
-        WHERE id = $2
-        RETURNING id
+        SET status = 'human', transferred_at = NOW()
+        WHERE id = $1
     """
-    row = await db.fetch_one(query, consultor_id, atendimento_id)
+    result = await db.execute(query, atendimento_id)
+    print(f"✅ [ASSUMIR] UPDATE executado - result={result}")
     
-    # 3. Atualiza estado no Redis para o WhatsApp Service ignorar o bot
+    # 3. Verifica se a atualização foi bem-sucedida
+    verificacao = await db.fetch_one(
+        "SELECT status FROM atendimentos WHERE id = $1",
+        atendimento_id
+    )
+    print(f"✅ [ASSUMIR] Verificação pós-UPDATE - status={verificacao['status']}")
+    
+    # 4. Atualiza estado no Redis para o WhatsApp Service ignorar o bot
     await cache.set_state(phone, "TRANSFERRED")
+    print(f"✅ [ASSUMIR] Redis atualizado - phone={phone}, state=TRANSFERRED")
     
-    return {"success": True, "atendimento_id": atendimento_id}
+    return {"success": True, "atendimento_id": atendimento_id, "new_status": verificacao['status']}
 
 
 @router.post("/atendimentos/{atendimento_id}/resolver")

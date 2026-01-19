@@ -351,8 +351,17 @@ export default function ChatPage() {
                                 <div className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-200 rounded-xl">
                                     <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
                                     <span className="text-sm font-semibold text-emerald-700">Você está atendendo</span>
-                                    <button className="ml-2 px-3 py-1 bg-emerald-500 text-white text-xs font-bold rounded-lg hover:bg-emerald-600 transition-all">
-                                        Resolver
+                                    <button
+                                        onClick={resolverAtendimento}
+                                        disabled={isResolving}
+                                        className={cn(
+                                            "ml-2 px-3 py-1 text-xs font-bold rounded-lg transition-all",
+                                            isResolving
+                                                ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                                                : "bg-emerald-500 text-white hover:bg-emerald-600"
+                                        )}
+                                    >
+                                        {isResolving ? 'Finalizando...' : 'Resolver'}
                                     </button>
                                 </div>
                             )}

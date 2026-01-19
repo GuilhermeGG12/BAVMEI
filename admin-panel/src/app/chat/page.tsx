@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck } from 'lucide-react';
+import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { io, Socket } from 'socket.io-client';
 
@@ -27,6 +27,8 @@ export default function ChatPage() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [inputText, setInputText] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState<string | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const socketRef = useRef<Socket | null>(null);
 
@@ -152,18 +154,37 @@ export default function ChatPage() {
         }
     };
 
+    // CORREÇÃO DO BUG: Atualizar tanto estado local quanto lista
     const assumirAtendimento = async () => {
         if (!selectedAtendimento) return;
         try {
             await fetch(`/api/atendimentos/${selectedAtendimento.id}/assumir?consultor_id=admin-1`, {
                 method: 'POST'
             });
+
+            // Atualiza estado local
             setSelectedAtendimento({ ...selectedAtendimento, status: 'human' });
-            fetchAtendimentos();
+
+            // Atualiza também a lista para refletir mudança
+            setAtendimentos(prev => prev.map(at =>
+                at.id === selectedAtendimento.id
+                    ? { ...at, status: 'human' }
+                    : at
+            ));
+
         } catch (err) {
             console.error('Erro ao assumir:', err);
         }
     };
+
+    // Filtrar atendimentos
+    const atendimentosFiltrados = atendimentos
+        .filter(at => statusFilter ? at.status === statusFilter : true)
+        .filter(at =>
+            !searchQuery ||
+            at.phone.includes(searchQuery) ||
+            at.razao_social?.toLowerCase().includes(searchQuery.toLowerCase())
+        );
 
     return (
         <div className="flex h-full overflow-hidden bg-white">
@@ -172,7 +193,11 @@ export default function ChatPage() {
                 <div className="p-4 bg-white border-b border-gray-200">
                     <div className="flex items-center justify-between mb-4">
                         <h2 className="text-xl font-bold text-gray-900">Mensagens</h2>
-                        <button onClick={fetchAtendimentos} className="p-2 hover:bg-gray-100 rounded-full">
+                        <button
+                            onClick={fetchAtendimentos}
+                            className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                            title="Atualizar lista"
+                        >
                             <Filter className="w-5 h-5 text-gray-500" />
                         </button>
                     </div>
@@ -181,46 +206,99 @@ export default function ChatPage() {
                         <input
                             type="text"
                             placeholder="Buscar conversa..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
                             className="w-full pl-10 pr-4 py-2 bg-gray-100 border-none rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 transition-all"
                         />
+                        {searchQuery && (
+                            <button
+                                onClick={() => setSearchQuery('')}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        )}
                     </div>
                 </div>
 
+                {/* Filtros de Status */}
+                <div className="px-4 py-3 bg-white border-b border-gray-100 flex gap-2 overflow-x-auto">
+                    {[
+                        { key: 'all', label: 'Todos' },
+                        { key: 'waiting', label: 'Aguardando' },
+                        { key: 'human', label: 'Atendendo' },
+                        { key: 'bot', label: 'Bot' },
+                        { key: 'resolved', label: 'Resolvidos' }
+                    ].map((filter) => (
+                        <button
+                            key={filter.key}
+                            onClick={() => setStatusFilter(filter.key === 'all' ? null : filter.key)}
+                            className={cn(
+                                "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap",
+                                (filter.key === 'all' && !statusFilter) || statusFilter === filter.key
+                                    ? "bg-emerald-500 text-white shadow-sm"
+                                    : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                            )}
+                        >
+                            {filter.label}
+                        </button>
+                    ))}
+                </div>
+
                 <div className="flex-1 overflow-y-auto">
-                    {atendimentos.map((at) => (
+                    {atendimentosFiltrados.map((at) => (
                         <div
                             key={at.id}
                             onClick={() => setSelectedAtendimento(at)}
                             className={cn(
-                                "p-4 flex gap-3 cursor-pointer hover:bg-white transition-colors border-b border-gray-100",
-                                selectedAtendimento?.id === at.id && "bg-white border-l-4 border-l-emerald-500 shadow-sm"
+                                "p-4 flex gap-3 cursor-pointer transition-all duration-200 border-b border-gray-100 relative group",
+                                selectedAtendimento?.id === at.id
+                                    ? "bg-white border-l-4 border-l-emerald-500 shadow-md"
+                                    : "hover:bg-white/80 hover:shadow-sm",
+                                at.status === 'waiting' && "bg-amber-50/40 hover:bg-amber-50/60"
                             )}
                         >
+                            {/* Badge de status flutuante para "waiting" */}
+                            {at.status === 'waiting' && (
+                                <div className="absolute top-2 right-2 flex items-center gap-1.5 bg-amber-500 text-white px-2 py-0.5 rounded-full text-[10px] font-bold animate-pulse shadow-lg">
+                                    <Clock className="w-3 h-3" />
+                                    URGENTE
+                                </div>
+                            )}
+
                             <div className={cn(
-                                "w-12 h-12 rounded-full flex-shrink-0 flex items-center justify-center font-bold",
-                                at.status === 'bot' ? "bg-blue-100 text-blue-700" :
-                                    at.status === 'waiting' ? "bg-amber-100 text-amber-700 animate-pulse" :
-                                        "bg-emerald-100 text-emerald-700"
+                                "w-12 h-12 rounded-full flex-shrink-0 flex items-center justify-center font-bold text-sm shadow-sm transition-all",
+                                at.status === 'bot' ? "bg-gradient-to-br from-blue-400 to-blue-600 text-white" :
+                                    at.status === 'waiting' ? "bg-gradient-to-br from-amber-400 to-amber-600 text-white ring-4 ring-amber-200 ring-offset-2" :
+                                        at.status === 'human' ? "bg-gradient-to-br from-emerald-400 to-emerald-600 text-white" :
+                                            "bg-gray-200 text-gray-600"
                             )}>
                                 {at.razao_social ? at.razao_social.substring(0, 1) : at.phone.substring(at.phone.length - 2)}
                             </div>
+
                             <div className="flex-1 min-w-0">
                                 <div className="flex justify-between items-start mb-1">
                                     <h3 className="font-semibold text-gray-900 truncate">
                                         {at.razao_social || at.phone}
                                     </h3>
-                                    <span className="text-[10px] text-gray-400 whitespace-nowrap">
+                                    <span className="text-[10px] text-gray-400 whitespace-nowrap ml-2">
                                         {new Date(at.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                     </span>
                                 </div>
-                                <div className="flex justify-between items-center">
-                                    <div className="flex items-center gap-1 min-w-0">
-                                        {at.status === 'bot' && <ShieldCheck className="w-3 h-3 text-blue-500" />}
-                                        {at.status === 'waiting' && <Clock className="w-3 h-3 text-amber-500" />}
-                                        <p className="text-xs text-gray-500 truncate">{at.status.toUpperCase()}</p>
-                                    </div>
+
+                                <div className="flex justify-between items-center gap-2">
+                                    <span className={cn(
+                                        "text-[10px] font-bold uppercase px-2 py-0.5 rounded-md",
+                                        at.status === 'bot' && "bg-blue-100 text-blue-700",
+                                        at.status === 'waiting' && "bg-amber-100 text-amber-700",
+                                        at.status === 'human' && "bg-emerald-100 text-emerald-700",
+                                        at.status === 'resolved' && "bg-gray-100 text-gray-500"
+                                    )}>
+                                        {at.status}
+                                    </span>
+
                                     {at.unread ? (
-                                        <span className="bg-emerald-500 text-white text-[10px] px-1.5 py-0.5 rounded-full min-w-[18px] text-center font-bold">
+                                        <span className="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full min-w-[20px] text-center font-bold shadow-md">
                                             {at.unread}
                                         </span>
                                     ) : null}
@@ -228,6 +306,12 @@ export default function ChatPage() {
                             </div>
                         </div>
                     ))}
+
+                    {atendimentosFiltrados.length === 0 && (
+                        <div className="p-8 text-center text-gray-400 text-sm">
+                            Nenhum atendimento encontrado
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -251,16 +335,36 @@ export default function ChatPage() {
                                 </div>
                             </div>
                         </div>
+
                         <div className="flex items-center gap-2">
                             {selectedAtendimento.status === 'waiting' && (
                                 <button
                                     onClick={assumirAtendimento}
-                                    className="px-4 py-2 bg-amber-500 text-white text-xs font-bold rounded-lg hover:bg-amber-600 transition-all shadow-lg shadow-amber-500/20"
+                                    className="px-6 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white text-sm font-bold rounded-xl hover:from-amber-600 hover:to-amber-700 transition-all shadow-lg shadow-amber-500/30 hover:shadow-xl hover:scale-105 flex items-center gap-2 animate-pulse"
                                 >
-                                    🚀 Assumir Conversa
+                                    <Clock className="w-4 h-4" />
+                                    Assumir Conversa
                                 </button>
                             )}
-                            <button className="p-2 hover:bg-gray-100 rounded-full">
+
+                            {selectedAtendimento.status === 'human' && (
+                                <div className="flex items-center gap-2 px-4 py-2 bg-emerald-50 border border-emerald-200 rounded-xl">
+                                    <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
+                                    <span className="text-sm font-semibold text-emerald-700">Você está atendendo</span>
+                                    <button className="ml-2 px-3 py-1 bg-emerald-500 text-white text-xs font-bold rounded-lg hover:bg-emerald-600 transition-all">
+                                        Resolver
+                                    </button>
+                                </div>
+                            )}
+
+                            {selectedAtendimento.status === 'bot' && (
+                                <div className="flex items-center gap-2 px-4 py-2 bg-blue-50 border border-blue-200 rounded-xl">
+                                    <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+                                    <span className="text-sm font-medium text-blue-700">Bot em controle</span>
+                                </div>
+                            )}
+
+                            <button className="p-2 hover:bg-gray-100 rounded-full transition-colors">
                                 <MoreVertical className="w-5 h-5 text-gray-400" />
                             </button>
                         </div>

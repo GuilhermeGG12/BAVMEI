@@ -1,7 +1,86 @@
+'use client';
+
+import { useState, useEffect } from 'react';
 import { Card } from "@/components/ui/Card";
-import { Users, DollarSign, MessageSquare, Clock } from "lucide-react";
+import { Users, DollarSign, MessageSquare, Clock, Loader2, ExternalLink } from "lucide-react";
+import Link from 'next/link';
+
+interface Metrics {
+  total_hoje: number;
+  aguardando: number;
+  novos_clientes: number;
+  faturamento_formatado: string;
+}
+
+interface AtendimentoRecente {
+  id: string;
+  phone: string;
+  razao_social?: string;
+  status: string;
+  created_at: string;
+  ultima_mensagem?: string;
+}
 
 export default function Home() {
+  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [recentes, setRecentes] = useState<AtendimentoRecente[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchData = async () => {
+    try {
+      const [metricsRes, recentesRes] = await Promise.all([
+        fetch('/api/metrics/today'),
+        fetch('/api/atendimentos/recent?limit=5')
+      ]);
+
+      const metricsData = await metricsRes.json();
+      const recentesData = await recentesRes.json();
+
+      setMetrics(metricsData);
+      setRecentes(recentesData);
+    } catch (err) {
+      console.error('Erro ao buscar dados:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+
+    // Auto-refresh a cada 30s
+    const interval = setInterval(fetchData, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const statusBadge = (status: string) => {
+    const colors = {
+      'bot': 'bg-blue-100 text-blue-800',
+      'waiting': 'bg-amber-100 text-amber-800',
+      'human': 'bg-emerald-100 text-emerald-800',
+      'resolved': 'bg-gray-100 text-gray-600'
+    };
+    return colors[status as keyof typeof colors] || 'bg-gray-100 text-gray-600';
+  };
+
+  const statusLabel = (status: string) => {
+    const labels = {
+      'bot': 'Bot',
+      'waiting': 'Aguardando',
+      'human': 'Em atendimento',
+      'resolved': 'Resolvido'
+    };
+    return labels[status as keyof typeof labels] || status;
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <Loader2 className="w-8 h-8 text-emerald-500 animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="p-8 space-y-8">
       <div className="flex justify-between items-center">
@@ -17,25 +96,25 @@ export default function Home() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card
           title="Atendimentos Hoje"
-          value="12"
+          value={metrics?.total_hoje.toString() || "0"}
           icon={MessageSquare}
           color="text-blue-600 bg-blue-50"
         />
         <Card
           title="Aguardando Humano"
-          value="3"
+          value={metrics?.aguardando.toString() || "0"}
           icon={Clock}
           color="text-amber-600 bg-amber-50"
         />
         <Card
           title="Novos Clientes"
-          value="5"
+          value={metrics?.novos_clientes.toString() || "0"}
           icon={Users}
           color="text-emerald-600 bg-emerald-50"
         />
         <Card
           title="Faturamento (Dia)"
-          value="R$ 150,00"
+          value={metrics?.faturamento_formatado || "R$ 0,00"}
           icon={DollarSign}
           color="text-purple-600 bg-purple-50"
         />
@@ -57,34 +136,43 @@ export default function Home() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {[1, 2, 3].map((i) => (
-                <tr key={i} className="hover:bg-gray-50/50">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-xs">
-                        JS
+              {recentes.length > 0 ? (
+                recentes.map((at) => (
+                  <tr key={at.id} className="hover:bg-gray-50/50">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-bold text-xs">
+                          {at.razao_social ? at.razao_social.substring(0, 1) : at.phone.substring(at.phone.length - 2)}
+                        </div>
+                        <div>
+                          <div className="font-medium text-gray-900">{at.razao_social || 'Cliente'}</div>
+                          <div className="text-xs text-gray-400">{at.phone}</div>
+                        </div>
                       </div>
-                      <div>
-                        <div className="font-medium text-gray-900">João Silva</div>
-                        <div className="text-xs text-gray-400">11 99999-9999</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                      Bot
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-gray-500">
-                    Gostaria de saber sobre DAS...
-                  </td>
-                  <td className="px-6 py-4">
-                    <button className="text-emerald-600 hover:text-emerald-700 font-medium">
-                      Ver Conversa
-                    </button>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusBadge(at.status)}`}>
+                        {statusLabel(at.status)}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-gray-500 max-w-xs truncate">
+                      {at.ultima_mensagem || 'Sem mensagens'}
+                    </td>
+                    <td className="px-6 py-4">
+                      <Link href="/chat" className="text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1">
+                        Ver Conversa
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={4} className="px-6 py-8 text-center text-gray-400 text-sm">
+                    Nenhum atendimento recente encontrado
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
@@ -92,3 +180,4 @@ export default function Home() {
     </div>
   );
 }
+

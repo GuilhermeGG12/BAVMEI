@@ -256,3 +256,77 @@ async def get_payment_mode_info():
         }.get(mode.value, "Desconhecido")
     }
 
+
+# =========================================
+# ENDPOINTS DE MÉTRICAS (DASHBOARD)
+# =========================================
+
+@router.get("/metrics/today")
+async def get_today_metrics():
+    """
+    Retorna métricas do dia para o dashboard
+    """
+    from datetime import datetime, timezone
+    
+    # Data de hoje (início do dia em UTC)
+    hoje = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    
+    # Total de atendimentos hoje
+    total_hoje = await db.fetch_val("""
+        SELECT COUNT(*) FROM atendimentos 
+        WHERE created_at >= $1
+    """, hoje)
+    
+    # Aguardando humano (waiting)
+    aguardando = await db.fetch_val("""
+        SELECT COUNT(*) FROM atendimentos 
+        WHERE status = 'waiting'
+    """)
+    
+    # Novos clientes (primeiros atendimentos únicos do dia)
+    novos = await db.fetch_val("""
+        SELECT COUNT(DISTINCT phone) FROM atendimentos 
+        WHERE created_at >= $1
+    """, hoje)
+    
+    # Faturamento do dia (soma de pagamentos aprovados)
+    faturamento = await db.fetch_val("""
+        SELECT COALESCE(SUM(valor_centavos), 0) FROM pagamentos 
+        WHERE status = 'approved' AND created_at >= $1
+    """, hoje) or 0
+    
+    return {
+        "total_hoje": total_hoje or 0,
+        "aguardando": aguardando or 0,
+        "novos_clientes": novos or 0,
+        "faturamento_centavos": faturamento,
+        "faturamento_formatado": f"R$ {faturamento / 100:.2f}".replace(".", ",")
+    }
+
+
+@router.get("/atendimentos/recent")
+async def listar_atendimentos_recentes(limit: int = 10):
+    """
+    Lista atendimentos mais recentes com última mensagem
+    """
+    query = """
+        SELECT 
+            a.id, 
+            a.phone, 
+            a.razao_social, 
+            a.status, 
+            a.created_at,
+            (
+                SELECT content 
+                FROM mensagens 
+                WHERE atendimento_id = a.id 
+                ORDER BY created_at DESC 
+                LIMIT 1
+            ) as ultima_mensagem
+        FROM atendimentos a
+        ORDER BY a.created_at DESC
+        LIMIT $1
+    """
+    rows = await db.fetch_all(query, limit)
+    return [dict(row) for row in rows]
+

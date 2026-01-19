@@ -211,7 +211,7 @@ export default function Home() {
                       {at.ultima_mensagem || 'Sem mensagens'}
                     </td>
                     <td className="px-6 py-4">
-                      <Link href="/chat" className="text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1">
+                      <Link href={`/chat?atendimento_id=${at.id}`} className="text-emerald-600 hover:text-emerald-700 font-medium flex items-center gap-1">
                         Ver Conversa
                         <ExternalLink className="w-3 h-3" />
                       </Link>

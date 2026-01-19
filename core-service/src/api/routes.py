@@ -62,6 +62,33 @@ async def listar_atendimentos(status: Optional[str] = None):
     return [dict(row) for row in rows]
 
 
+@router.get("/atendimentos/recent")
+async def listar_atendimentos_recentes(limit: int = 10):
+    """
+    Lista atendimentos mais recentes com última mensagem
+    """
+    query = """
+        SELECT 
+            a.id, 
+            a.phone, 
+            a.razao_social, 
+            a.status, 
+            a.created_at,
+            (
+                SELECT content 
+                FROM mensagens 
+                WHERE atendimento_id = a.id 
+                ORDER BY created_at DESC 
+                LIMIT 1
+            ) as ultima_mensagem
+        FROM atendimentos a
+        ORDER BY a.created_at DESC
+        LIMIT $1
+    """
+    rows = await db.fetch_all(query, limit)
+    return [dict(row) for row in rows]
+
+
 @router.get("/atendimentos/{atendimento_id}")
 async def get_atendimento(atendimento_id: str):
     """Retorna detalhes de um atendimento"""
@@ -286,28 +313,32 @@ async def get_today_metrics():
     hoje = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     
     # Total de atendimentos hoje
-    total_hoje = await db.fetch_val("""
-        SELECT COUNT(*) FROM atendimentos 
+    row = await db.fetch_one("""
+        SELECT COUNT(*) as total FROM atendimentos 
         WHERE created_at >= $1
     """, hoje)
+    total_hoje = row['total'] if row else 0
     
     # Aguardando humano (waiting)
-    aguardando = await db.fetch_val("""
-        SELECT COUNT(*) FROM atendimentos 
+    row = await db.fetch_one("""
+        SELECT COUNT(*) as total FROM atendimentos 
         WHERE status = 'waiting'
     """)
+    aguardando = row['total'] if row else 0
     
     # Novos clientes (primeiros atendimentos únicos do dia)
-    novos = await db.fetch_val("""
-        SELECT COUNT(DISTINCT phone) FROM atendimentos 
+    row = await db.fetch_one("""
+        SELECT COUNT(DISTINCT phone) as total FROM atendimentos 
         WHERE created_at >= $1
     """, hoje)
+    novos = row['total'] if row else 0
     
     # Faturamento do dia (soma de pagamentos aprovados)
-    faturamento = await db.fetch_val("""
-        SELECT COALESCE(SUM(valor_centavos), 0) FROM pagamentos 
+    row = await db.fetch_one("""
+        SELECT COALESCE(SUM(valor_centavos), 0) as total FROM pagamentos 
         WHERE status = 'approved' AND created_at >= $1
-    """, hoje) or 0
+    """, hoje)
+    faturamento = row['total'] if row else 0
     
     return {
         "total_hoje": total_hoje or 0,
@@ -316,31 +347,4 @@ async def get_today_metrics():
         "faturamento_centavos": faturamento,
         "faturamento_formatado": f"R$ {faturamento / 100:.2f}".replace(".", ",")
     }
-
-
-@router.get("/atendimentos/recent")
-async def listar_atendimentos_recentes(limit: int = 10):
-    """
-    Lista atendimentos mais recentes com última mensagem
-    """
-    query = """
-        SELECT 
-            a.id, 
-            a.phone, 
-            a.razao_social, 
-            a.status, 
-            a.created_at,
-            (
-                SELECT content 
-                FROM mensagens 
-                WHERE atendimento_id = a.id 
-                ORDER BY created_at DESC 
-                LIMIT 1
-            ) as ultima_mensagem
-        FROM atendimentos a
-        ORDER BY a.created_at DESC
-        LIMIT $1
-    """
-    rows = await db.fetch_all(query, limit)
-    return [dict(row) for row in rows]
 

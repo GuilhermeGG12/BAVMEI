@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { io, Socket } from 'socket.io-client';
@@ -22,6 +23,7 @@ interface Atendimento {
 }
 
 export default function ChatPage() {
+    const searchParams = useSearchParams();
     const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
     const [selectedAtendimento, setSelectedAtendimento] = useState<Atendimento | null>(null);
     const [messages, setMessages] = useState<Message[]>([]);
@@ -96,6 +98,15 @@ export default function ChatPage() {
             const res = await fetch('/api/atendimentos');
             const data = await res.json();
             setAtendimentos(data);
+
+            // Auto-selecionar atendimento se vier do query param
+            const atendimentoId = searchParams.get('atendimento_id');
+            if (atendimentoId && data.length > 0) {
+                const atendimento = data.find((at: Atendimento) => at.id === atendimentoId);
+                if (atendimento) {
+                    setSelectedAtendimento(atendimento);
+                }
+            }
         } catch (err) {
             console.error('Erro ao buscar atendimentos:', err);
         }

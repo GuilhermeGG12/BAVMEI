@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Card } from "@/components/ui/Card";
-import { Users, DollarSign, MessageSquare, Clock, Loader2, ExternalLink } from "lucide-react";
+import { Users, DollarSign, MessageSquare, Clock, Loader2, ExternalLink, Bell } from "lucide-react";
 import Link from 'next/link';
+import { io, Socket } from 'socket.io-client';
 
 interface Metrics {
   total_hoje: number;
@@ -25,6 +26,8 @@ export default function Home() {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [recentes, setRecentes] = useState<AtendimentoRecente[]>([]);
   const [loading, setLoading] = useState(true);
+  const [aguardandoCount, setAguardandoCount] = useState(0);
+  const socketRef = useRef<Socket | null>(null);
 
   const fetchData = async () => {
     try {
@@ -38,6 +41,7 @@ export default function Home() {
 
       setMetrics(metricsData);
       setRecentes(recentesData);
+      setAguardandoCount(metricsData.aguardando);
     } catch (err) {
       console.error('Erro ao buscar dados:', err);
     } finally {
@@ -45,12 +49,60 @@ export default function Home() {
     }
   };
 
+  const playNotificationSound = () => {
+    try {
+      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+
+      oscillator.frequency.value = 800;
+      oscillator.type = 'sine';
+
+      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.3);
+    } catch (err) {
+      console.log('Não foi possível tocar som:', err);
+    }
+  };
+
   useEffect(() => {
     fetchData();
 
-    // Auto-refresh a cada 30s
+    // Socket.IO para updates em tempo real
+    const socket = io('http://localhost:3006');
+    socketRef.current = socket;
+
+    socket.on('new_message', (data: any) => {
+      console.log('📨 Dashboard recebeu new_message:', data);
+
+      // Atualiza métricas imediatamente
+      fetchData();
+
+      // Notificação para novos atendimentos
+      if (data.sender === 'cliente' || data.is_new_conversation) {
+        playNotificationSound();
+
+        // Atualiza título da aba
+        document.title = `🔔 Novo atendimento - Balcão MEI`;
+        setTimeout(() => {
+          document.title = 'Dashboard - Balcão MEI';
+        }, 5000);
+      }
+    });
+
+    // Auto-refresh a cada 30s (backup)
     const interval = setInterval(fetchData, 30000);
-    return () => clearInterval(interval);
+
+    return () => {
+      socket.disconnect();
+      clearInterval(interval);
+    };
   }, []);
 
   const statusBadge = (status: string) => {

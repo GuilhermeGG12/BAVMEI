@@ -27,6 +27,7 @@ export default function ChatPage() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [inputText, setInputText] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [isResolving, setIsResolving] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -174,6 +175,43 @@ export default function ChatPage() {
 
         } catch (err) {
             console.error('Erro ao assumir:', err);
+        }
+    };
+
+    // NOVO: Resolver atendimento
+    const resolverAtendimento = async () => {
+        if (!selectedAtendimento) return;
+
+        // Confirmação
+        if (!window.confirm('Tem certeza que deseja finalizar este atendimento?\n\nO cliente receberá uma mensagem de encerramento.')) {
+            return;
+        }
+
+        setIsResolving(true);
+        try {
+            await fetch(`/api/atendimentos/${selectedAtendimento.id}/resolver`, {
+                method: 'POST'
+            });
+
+            // Atualiza lista
+            setAtendimentos(prev => prev.map(at =>
+                at.id === selectedAtendimento.id
+                    ? { ...at, status: 'resolved' }
+                    : at
+            ));
+
+            // Desseleciona automaticamente
+            setSelectedAtendimento(null);
+            setMessages([]);
+
+            // Feedback visual
+            alert('✅ Atendimento finalizado com sucesso!\n\nO cliente foi notificado.');
+
+        } catch (err) {
+            console.error('Erro ao resolver:', err);
+            alert('❌ Erro ao finalizar atendimento. Tente novamente.');
+        } finally {
+            setIsResolving(false);
         }
     };
 

@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { useEffect, useState, useRef } from 'react';
+import { io, Socket } from 'socket.io-client';
 import {
     LayoutDashboard,
     MessageSquare,
@@ -14,13 +16,39 @@ import {
 
 const menuItems = [
     { href: '/', icon: LayoutDashboard, label: 'Dashboard' },
-    { href: '/chat', icon: MessageSquare, label: 'Atendimentos' },
+    { href: '/chat', icon: MessageSquare, label: 'Atendimentos', hasNotification: true },
     { href: '/clientes', icon: Users, label: 'Clientes' },
     { href: '/config', icon: Settings, label: 'Configurações' },
 ];
 
 export function Sidebar() {
     const pathname = usePathname();
+    const [aguardando, setAguardando] = useState(0);
+    const socketRef = useRef<Socket | null>(null);
+
+    useEffect(() => {
+        // Buscar contador inicial
+        fetch('/api/metrics/today')
+            .then(res => res.json())
+            .then(data => setAguardando(data.aguardando))
+            .catch(err => console.error('Erro ao buscar métricas:', err));
+
+        // Socket.IO para atualizar contador em tempo real
+        const socket = io('http://localhost:3006');
+        socketRef.current = socket;
+
+        socket.on('new_message', () => {
+            // Refetch métricas
+            fetch('/api/metrics/today')
+                .then(res => res.json())
+                .then(data => setAguardando(data.aguardando))
+                .catch(err => console.error('Erro ao buscar métricas:', err));
+        });
+
+        return () => {
+            socket.disconnect();
+        };
+    }, []);
 
     return (
         <aside className="w-64 bg-[#1a1a1a] text-gray-300 flex flex-col h-screen border-r border-[#333]">
@@ -35,12 +63,14 @@ export function Sidebar() {
             <nav className="flex-1 p-4 space-y-2">
                 {menuItems.map((item) => {
                     const isActive = pathname === item.href;
+                    const showBadge = item.hasNotification && aguardando > 0;
+
                     return (
                         <Link
                             key={item.href}
                             href={item.href}
                             className={cn(
-                                "flex items-center gap-3 px-4 py-3 rounded-lg transition-all text-sm font-medium",
+                                "flex items-center gap-3 px-4 py-3 rounded-lg transition-all text-sm font-medium relative",
                                 isActive
                                     ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
                                     : "hover:bg-white/5 hover:text-white"
@@ -48,6 +78,11 @@ export function Sidebar() {
                         >
                             <item.icon className="w-5 h-5" />
                             {item.label}
+                            {showBadge && (
+                                <span className="ml-auto bg-amber-500 text-white text-xs font-bold px-2 py-0.5 rounded-full animate-pulse">
+                                    {aguardando}
+                                </span>
+                            )}
                         </Link>
                     );
                 })}

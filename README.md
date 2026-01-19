@@ -4,17 +4,19 @@ Bot de WhatsApp para atendimento automatizado a Microempreendedores Individuais 
 
 ## 🎯 Funcionalidades
 
-- ✅ Consulta situação do CNPJ
-- ✅ Geração de guia DAS (Simples Nacional)
-- ✅ Pagamento via Pix
+- ✅ Consulta automática situação do CNPJ (BrasilAPI)
+- ✅ Verificação se é optante do Simples/MEI
+- ✅ Pagamento via Pix (simulado)
+- ✅ Menu de serviços pós-pagamento
 - ✅ Transbordo para consultor humano
+- ⏸️ Geração de DAS (pendente - CAPTCHA no portal)
 
 ## 🏗️ Arquitetura
 
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│  WhatsApp       │────▶│  Core Service   │────▶│  Portais Gov    │
-│  Service        │     │  (Python)       │     │  (Automação)    │
+│  WhatsApp       │────▶│  Core Service   │────▶│  BrasilAPI      │
+│  Service        │     │  (Python)       │     │  (CNPJ)         │
 │  (Node.js)      │◀────│                 │◀────│                 │
 └─────────────────┘     └─────────────────┘     └─────────────────┘
                                │
@@ -32,11 +34,11 @@ Bot de WhatsApp para atendimento automatizado a Microempreendedores Individuais 
 # 1. Copiar variáveis de ambiente
 cp .env.example .env
 
-# 2. Subir os containers
-docker compose up -d
+# 2. Executar setup completo
+./setup_and_run.sh
 
 # 3. Ver QR code do WhatsApp
-docker compose logs -f whatsapp-service
+# Acesse http://localhost:8080/scan_qr.html
 ```
 
 ## 📁 Estrutura
@@ -45,16 +47,27 @@ docker compose logs -f whatsapp-service
 ├── whatsapp-service/   # Node.js - Conexão WhatsApp (Baileys)
 ├── core-service/       # Python - Lógica de negócio (FastAPI)
 ├── admin-panel/        # Next.js - Painel dos consultores
+├── playwright-service/ # Node.js - Automação portais (em dev)
 └── scripts/            # Scripts auxiliares
 ```
 
-## 🔧 Desenvolvimento
+## 🔧 Portas
 
-```bash
-# Rodar em dev (com hot reload)
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up
-```
+| Serviço | Porta | URL |
+|---------|-------|-----|
+| Admin Panel | 3000 | http://localhost:3000 |
+| WhatsApp Service | 3006 | http://localhost:3006 |
+| Core Service | 8000 | http://localhost:8000 |
+| QR Code Page | 8080 | http://localhost:8080/scan_qr.html |
+
+## 📋 Status do Projeto
+
+- **Fase 1-5**: ✅ Concluídas
+- **Fase 6**: ✅ Menu de serviços (DAS → transbordo)
+- **Fase 7**: ⏸️ Pagamento real
+- **Fase 8**: ⏸️ Integração IA
 
 ## 📝 Licença
 
 Proprietário - Todos os direitos reservados.
+

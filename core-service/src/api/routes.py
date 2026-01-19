@@ -62,6 +62,33 @@ async def listar_atendimentos(status: Optional[str] = None):
     return [dict(row) for row in rows]
 
 
+@router.get("/atendimentos/recent")
+async def listar_atendimentos_recentes(limit: int = 10):
+    """
+    Lista atendimentos mais recentes com última mensagem
+    """
+    query = """
+        SELECT 
+            a.id, 
+            a.phone, 
+            a.razao_social, 
+            a.status, 
+            a.created_at,
+            (
+                SELECT content 
+                FROM mensagens 
+                WHERE atendimento_id = a.id 
+                ORDER BY created_at DESC 
+                LIMIT 1
+            ) as ultima_mensagem
+        FROM atendimentos a
+        ORDER BY a.created_at DESC
+        LIMIT $1
+    """
+    rows = await db.fetch_all(query, limit)
+    return [dict(row) for row in rows]
+
+
 @router.get("/atendimentos/{atendimento_id}")
 async def get_atendimento(atendimento_id: str):
     """Retorna detalhes de um atendimento"""
@@ -129,32 +156,46 @@ async def enviar_mensagem(atendimento_id: str, request: SendMessageRequest):
 
 
 @router.post("/atendimentos/{atendimento_id}/assumir")
-async def assumir_atendimento(atendimento_id: str, consultor_id: str):
+async def assumir_atendimento(atendimento_id: str, consultor_id: Optional[str] = None):
     """Consultor assume um atendimento"""
+    
+    print(f"🔵 [ASSUMIR] Iniciando - atendimento_id={atendimento_id}, consultor_id={consultor_id}")
     
     # 1. Busca o telefone antes de atualizar
     atendimento = await db.fetch_one(
-        "SELECT phone FROM atendimentos WHERE id = $1", 
+        "SELECT phone, status FROM atendimentos WHERE id = $1", 
         atendimento_id
     )
     if not atendimento:
+        print(f"❌ [ASSUMIR] Atendimento não encontrado: {atendimento_id}")
         raise HTTPException(status_code=404, detail="Atendimento não encontrado")
     
     phone = atendimento["phone"]
+    status_anterior = atendimento["status"]
+    print(f"🔵 [ASSUMIR] Encontrado - phone={phone}, status_atual={status_anterior}")
     
     # 2. Atualiza status no Banco de Dados
+    # NOTA: consultor_id fica NULL por enquanto até implementar autenticação
     query = """
         UPDATE atendimentos
-        SET status = 'human', consultor_id = $1
-        WHERE id = $2
-        RETURNING id
+        SET status = 'human', transferred_at = NOW()
+        WHERE id = $1
     """
-    row = await db.fetch_one(query, consultor_id, atendimento_id)
+    result = await db.execute(query, atendimento_id)
+    print(f"✅ [ASSUMIR] UPDATE executado - result={result}")
     
-    # 3. Atualiza estado no Redis para o WhatsApp Service ignorar o bot
+    # 3. Verifica se a atualização foi bem-sucedida
+    verificacao = await db.fetch_one(
+        "SELECT status FROM atendimentos WHERE id = $1",
+        atendimento_id
+    )
+    print(f"✅ [ASSUMIR] Verificação pós-UPDATE - status={verificacao['status']}")
+    
+    # 4. Atualiza estado no Redis para o WhatsApp Service ignorar o bot
     await cache.set_state(phone, "TRANSFERRED")
+    print(f"✅ [ASSUMIR] Redis atualizado - phone={phone}, state=TRANSFERRED")
     
-    return {"success": True, "atendimento_id": atendimento_id}
+    return {"success": True, "atendimento_id": atendimento_id, "new_status": verificacao['status']}
 
 
 @router.post("/atendimentos/{atendimento_id}/resolver")
@@ -254,5 +295,56 @@ async def get_payment_mode_info():
             "sandbox": "Mercado Pago Sandbox",
             "production": "Mercado Pago Produção"
         }.get(mode.value, "Desconhecido")
+    }
+
+
+# =========================================
+# ENDPOINTS DE MÉTRICAS (DASHBOARD)
+# =========================================
+
+@router.get("/metrics/today")
+async def get_today_metrics():
+    """
+    Retorna métricas do dia para o dashboard
+    """
+    from datetime import datetime, timezone
+    
+    # Data de hoje (início do dia em UTC)
+    hoje = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    
+    # Total de atendimentos hoje
+    row = await db.fetch_one("""
+        SELECT COUNT(*) as total FROM atendimentos 
+        WHERE created_at >= $1
+    """, hoje)
+    total_hoje = row['total'] if row else 0
+    
+    # Aguardando humano (waiting)
+    row = await db.fetch_one("""
+        SELECT COUNT(*) as total FROM atendimentos 
+        WHERE status = 'waiting'
+    """)
+    aguardando = row['total'] if row else 0
+    
+    # Novos clientes (primeiros atendimentos únicos do dia)
+    row = await db.fetch_one("""
+        SELECT COUNT(DISTINCT phone) as total FROM atendimentos 
+        WHERE created_at >= $1
+    """, hoje)
+    novos = row['total'] if row else 0
+    
+    # Faturamento do dia (soma de pagamentos aprovados)
+    row = await db.fetch_one("""
+        SELECT COALESCE(SUM(valor_centavos), 0) as total FROM pagamentos 
+        WHERE status = 'approved' AND created_at >= $1
+    """, hoje)
+    faturamento = row['total'] if row else 0
+    
+    return {
+        "total_hoje": total_hoje or 0,
+        "aguardando": aguardando or 0,
+        "novos_clientes": novos or 0,
+        "faturamento_centavos": faturamento,
+        "faturamento_formatado": f"R$ {faturamento / 100:.2f}".replace(".", ",")
     }
 

@@ -134,17 +134,33 @@ async function handleIncomingMessage(msg) {
     logger.info({ msgRec: msg }, 'DEBUG MSG BRUTA');
 
     // Extrai o ID remoto (quem enviou)
-    // Se a mensagem vier de um dispositivo vinculado (LID), o remetente real está em 'participant'
-    // Prioriza o participant ou remoteJidAlt se existirem (pois geralmente contêm o número real no formato 5511...)
     const remoteJid = msg.key.remoteJid;
     const remoteJidAlt = msg.key.remoteJidAlt;
     const participant = msg.key.participant || msg.participant;
 
+    // Detecta qual JID contém o número real (não é LID)
+    // LIDs geralmente não começam com código de país ou são muito diferentes
+    const isRealNumber = (jid) => {
+        if (!jid) return false;
+        const num = jid.split('@')[0];
+        // Número real brasileiro: começa com 55 e tem 12-13 dígitos
+        return /^55\d{10,11}$/.test(num);
+    };
+
     // Ordem de prioridade para achar o número real:
-    // 1. Participant (grupos ou alguns LIDs)
-    // 2. RemoteJidAlt (LIDs específicos que expõem o alternativo)
-    // 3. RemoteJid (fallback, pode ser LID)
-    const targetJid = participant || remoteJidAlt || remoteJid;
+    // 1. RemoteJid se for número real
+    // 2. RemoteJidAlt se for número real  
+    // 3. Participant se for número real
+    // 4. Fallback para remoteJid
+    let targetJid = remoteJid;
+
+    if (isRealNumber(remoteJid)) {
+        targetJid = remoteJid;
+    } else if (isRealNumber(remoteJidAlt)) {
+        targetJid = remoteJidAlt;
+    } else if (isRealNumber(participant)) {
+        targetJid = participant;
+    }
 
     const phone = targetJid.split('@')[0];
     const messageContent = extractMessageContent(msg);

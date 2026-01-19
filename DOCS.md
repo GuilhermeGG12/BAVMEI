@@ -1,8 +1,8 @@
 # Balcão Virtual MEI - Documentação Técnica Completa
 
-> **Versão**: 0.2.0-alpha  
+> **Versão**: 0.3.0-alpha  
 > **Última Atualização**: Janeiro 2026  
-> **Status**: MVP em Desenvolvimento
+> **Status**: MVP Funcional (DAS pendente por CAPTCHA)
 
 ---
 
@@ -559,50 +559,51 @@ docker ps
 | Schema PostgreSQL | ✅ | 5 tabelas + índices |
 | WhatsApp Connection | ✅ | QR, reconexão, handlers |
 | Máquina de Estados | ✅ | 7 estados, transições |
-| Consulta CNPJ | ✅ | BrasilAPI + cache |
+| Consulta CNPJ | ✅ | BrasilAPI + cache + verificação MEI |
 | Transbordo Automático | ✅ | Keywords + situação irregular |
-| Admin Dashboard | ✅ | Métricas mockadas |
-| Admin Chat | ✅ | Real-time via Socket.IO |
+| Admin Dashboard | ✅ | Métricas + Chat |
 | Transbordo Manual | ✅ | Botão "Assumir" |
-| Script de Setup | ✅ | `--reset` para limpeza |
+| Menu de Serviços | ✅ | Opções 1-6 → Transbordo |
+| Pagamento Fake | ✅ | Simulação para testes |
+| Script de Setup | ✅ | `setup_and_run.sh` com --reset |
 
-### 10.2 Pendente - Fase 4: Pagamentos ⏸️
+### 10.2 Pendente - Fase 7: Pagamentos Reais ⏸️
 
 | Item | Prioridade | Complexidade |
 |------|------------|--------------|
 | SDK Mercado Pago | Alta | Média |
-| Geração QR Pix dinâmico | Alta | Baixa |
-| Webhook de confirmação | Alta | Média |
-| Atualização de fluxo pós-pagamento | Alta | Baixa |
+| Webhook de confirmação real | Alta | Média |
 | Timeout de pagamento | Média | Baixa |
+| HTTPS/Domínio produção | Alta | Média |
 
-### 10.3 Pendente - Fase 5: Automação Gov ⏸️
+### 10.3 Pendente - Fase 8: Automação Gov (DAS) ⏸️
 
-| Item | Prioridade | Complexidade |
-|------|------------|--------------|
-| API ReceitaWS/BrasilAPI pro | Média | Baixa |
-| Playwright para Simples Nacional | Média | Alta |
-| Geração de DAS | Média | Alta |
-| Extração de débitos | Média | Alta |
+| Item | Prioridade | Status |
+|------|------------|--------|
+| Playwright para PGMEI | Média | **Bloqueado por CAPTCHA** |
+| Integração 2Captcha | Média | Não iniciado |
+| Modo semi-manual | Baixa | Alternativa futura |
 
-### 10.4 Pendente - Fase 6: Inteligência ⏸️
+> **Nota**: O portal PGMEI possui CAPTCHA invisível que impede automação.
+> Todas as solicitações de DAS vão para transbordo humano até solução.
+
+### 10.4 Pendente - Fase 9: Inteligência Artificial ⏸️
 
 | Item | Prioridade | Complexidade |
 |------|------------|--------------|
 | Integração OpenAI GPT-4o-mini | Baixa | Média |
-| Prompts contextuais | Baixa | Média |
-| Análise de intenção | Baixa | Média |
+| Classificação de intenção | Baixa | Média |
+| Tira-dúvidas RAG | Baixa | Alta |
 
 ### 10.5 Melhorias Técnicas ⏸️
 
 | Item | Prioridade | Complexidade |
 |------|------------|--------------|
 | Autenticação Admin (NextAuth) | Alta | Média |
-| Testes automatizados (pytest/Jest) | Média | Média |
+| Testes automatizados | Média | Média |
 | CI/CD (GitHub Actions) | Média | Baixa |
-| Deploy produção | Baixa | Alta |
-| Logs estruturados (OpenTelemetry) | Baixa | Média |
-| Notificações push/email | Baixa | Média |
+| Deploy produção | Alta | Alta |
+| Logs estruturados | Baixa | Média |
 
 ---
 

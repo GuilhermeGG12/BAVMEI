@@ -76,8 +76,14 @@ export default function Home() {
   useEffect(() => {
     fetchData();
 
+    let titleTimeoutId: NodeJS.Timeout | null = null;
+
     // Socket.IO para updates em tempo real
-    const socket = io('http://localhost:3006');
+    const socketUrl = typeof window !== 'undefined'
+      ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
+      : 'http://localhost:3006';
+
+    const socket = io(socketUrl);
     socketRef.current = socket;
 
     socket.on('new_message', (data: any) => {
@@ -97,7 +103,13 @@ export default function Home() {
 
         // Atualiza título da aba
         document.title = `🔔 Novo atendimento - Balcão MEI`;
-        setTimeout(() => {
+
+        // Clear previous timeout if exists
+        if (titleTimeoutId) {
+          clearTimeout(titleTimeoutId);
+        }
+
+        titleTimeoutId = setTimeout(() => {
           document.title = 'Dashboard - Balcão MEI';
         }, 5000);
       }
@@ -109,6 +121,9 @@ export default function Home() {
     return () => {
       socket.disconnect();
       clearInterval(interval);
+      if (titleTimeoutId) {
+        clearTimeout(titleTimeoutId);
+      }
     };
   }, []);
 

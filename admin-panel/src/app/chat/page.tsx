@@ -37,8 +37,12 @@ export default function ChatPage() {
 
     // 1. Conectar Socket.IO
     useEffect(() => {
-        // Conecta no WhatsApp Service (porta 3006)
-        const socket = io('http://localhost:3006');
+        // Conecta no WhatsApp Service - URL dinâmica para produção
+        const socketUrl = typeof window !== 'undefined'
+            ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
+            : 'http://localhost:3006';
+
+        const socket = io(socketUrl);
         socketRef.current = socket;
 
         socket.on('new_message', (data: any) => {
@@ -98,22 +102,30 @@ export default function ChatPage() {
             const res = await fetch('/api/atendimentos');
             const data = await res.json();
             setAtendimentos(data);
-
-            // Auto-selecionar atendimento se vier do query param
-            const atendimentoId = searchParams.get('atendimento_id');
-            if (atendimentoId && data.length > 0) {
-                const atendimento = data.find((at: Atendimento) => at.id === atendimentoId);
-                if (atendimento) {
-                    setSelectedAtendimento(atendimento);
-                }
-            }
         } catch (err) {
             console.error('Erro ao buscar atendimentos:', err);
         }
     };
 
+    // Auto-select from URL param only on initial load
+    const hasAutoSelected = useRef(false);
+
     useEffect(() => {
-        fetchAtendimentos();
+        fetchAtendimentos().then(() => {
+            // Auto-selecionar apenas no primeiro carregamento
+            const atendimentoId = searchParams.get('atendimento_id');
+            if (atendimentoId && !hasAutoSelected.current) {
+                hasAutoSelected.current = true;
+                fetch('/api/atendimentos')
+                    .then(res => res.json())
+                    .then(data => {
+                        const atendimento = data.find((at: Atendimento) => at.id === atendimentoId);
+                        if (atendimento && !selectedAtendimento) {
+                            setSelectedAtendimento(atendimento);
+                        }
+                    });
+            }
+        });
     }, []);
 
     // 3. Buscar Mensagens ao selecionar

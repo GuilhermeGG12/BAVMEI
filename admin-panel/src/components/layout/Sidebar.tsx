@@ -38,7 +38,11 @@ export function Sidebar() {
         fetchMetrics();
 
         // Socket.IO para atualizar contador em tempo real
-        const socket = io('http://localhost:3006');
+        const socketUrl = typeof window !== 'undefined'
+            ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
+            : 'http://localhost:3006';
+
+        const socket = io(socketUrl);
         socketRef.current = socket;
 
         socket.on('new_message', fetchMetrics);

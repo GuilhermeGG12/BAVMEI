@@ -348,3 +348,53 @@ async def get_today_metrics():
         "faturamento_formatado": f"R$ {faturamento / 100:.2f}".replace(".", ",")
     }
 
+
+# =========================================
+# ENDPOINTS DE AUTENTICAÇÃO (ADMIN)
+# =========================================
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@router.post("/admin/login")
+async def admin_login(request: LoginRequest):
+    """
+    Valida credenciais do admin contra a tabela usuarios.
+    Retorna dados do usuário se válido, ou erro 401.
+    """
+    import bcrypt
+    
+    # Busca usuário pelo email
+    user = await db.fetch_one("""
+        SELECT id, nome, email, senha_hash, ativo
+        FROM usuarios
+        WHERE email = $1
+    """, request.email)
+    
+    if not user:
+        raise HTTPException(status_code=401, detail="Credenciais inválidas")
+    
+    if not user["ativo"]:
+        raise HTTPException(status_code=401, detail="Usuário desativado")
+    
+    # Verifica senha com bcrypt
+    senha_hash = user["senha_hash"]
+    
+    try:
+        password_bytes = request.password.encode('utf-8')
+        hash_bytes = senha_hash.encode('utf-8')
+        if not bcrypt.checkpw(password_bytes, hash_bytes):
+            raise HTTPException(status_code=401, detail="Credenciais inválidas")
+    except Exception:
+        # Hash inválido no banco
+        raise HTTPException(status_code=401, detail="Credenciais inválidas")
+    
+    # Retorna dados do usuário (sem a senha)
+    return {
+        "id": str(user["id"]),
+        "nome": user["nome"],
+        "email": user["email"]
+    }
+

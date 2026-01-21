@@ -120,6 +120,6 @@ CREATE TRIGGER trigger_usuarios_updated_at
 -- =============================================
 INSERT INTO usuarios (nome, email, senha_hash) VALUES (
     'Administrador',
-    'admin@balcaomei.com',
-    '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.G3v3l3s3s3s3s3'
+    'admin@balcaomei.com.br',
+    '$2b$12$/zd8ZOMfJLY2StzDBXJMVOg2LJ4VoY6f4vSiCBL5Xu6.wJOJDhdWC'
 ) ON CONFLICT (email) DO NOTHING;

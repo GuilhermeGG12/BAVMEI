@@ -5,13 +5,15 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useEffect, useState, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { signOut, useSession } from 'next-auth/react';
 import {
     LayoutDashboard,
     MessageSquare,
     Users,
     Settings,
     LogOut,
-    ScanQrCode
+    ScanQrCode,
+    User
 } from 'lucide-react';
 
 const menuItems = [
@@ -23,6 +25,7 @@ const menuItems = [
 
 export function Sidebar() {
     const pathname = usePathname();
+    const { data: session } = useSession();
     const [aguardando, setAguardando] = useState(0);
     const socketRef = useRef<Socket | null>(null);
 
@@ -51,6 +54,10 @@ export function Sidebar() {
             socket.disconnect();
         };
     }, [pathname]); // Re-busca quando mudar de página
+
+    const handleLogout = async () => {
+        await signOut({ callbackUrl: '/login' });
+    };
 
     return (
         <aside className="w-64 bg-[#1a1a1a] text-gray-300 flex flex-col h-screen border-r border-[#333]">
@@ -90,8 +97,20 @@ export function Sidebar() {
                 })}
             </nav>
 
-            <div className="p-4 border-t border-[#333]">
-                <button className="flex items-center gap-3 px-4 py-3 w-full text-left text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 rounded-lg transition-all">
+            <div className="p-4 border-t border-[#333] space-y-3">
+                {/* User Info */}
+                {session?.user && (
+                    <div className="flex items-center gap-3 px-4 py-2 text-sm text-gray-400">
+                        <User className="w-4 h-4" />
+                        <span className="truncate">{session.user.email}</span>
+                    </div>
+                )}
+
+                {/* Logout Button */}
+                <button
+                    onClick={handleLogout}
+                    className="flex items-center gap-3 px-4 py-3 w-full text-left text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 rounded-lg transition-all"
+                >
                     <LogOut className="w-5 h-5" />
                     Sair
                 </button>

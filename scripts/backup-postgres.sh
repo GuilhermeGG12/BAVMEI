@@ -27,12 +27,18 @@ echo "   Host: $POSTGRES_HOST"
 echo "   Database: $POSTGRES_DB"
 echo "   Destino: $BACKUP_DIR/$FILENAME"
 
+# Exportar senha para pg_dump (necessário para execução não-interativa/cron)
+export PGPASSWORD="${POSTGRES_PASSWORD}"
+
 # Executar backup
 pg_dump \
     -h "$POSTGRES_HOST" \
     -p "$POSTGRES_PORT" \
     -U "$POSTGRES_USER" \
     "$POSTGRES_DB" | gzip > "$BACKUP_DIR/$FILENAME"
+
+# Limpar variável de senha por segurança
+unset PGPASSWORD
 
 # Verificar tamanho
 SIZE=$(ls -lh "$BACKUP_DIR/$FILENAME" | awk '{print $5}')

@@ -38,7 +38,9 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: http://localhost:* https:",
       "font-src 'self' data:",
-      "connect-src 'self' http://localhost:* ws://localhost:*",
+      // Em produção, Socket.IO usa wss:// no mesmo domínio via Nginx proxy
+      // Em dev, usa http://localhost:3006 e ws://localhost:3006
+      "connect-src 'self' http://localhost:* ws://localhost:* https: wss:",
       "frame-ancestors 'self'"
     ].join('; ')
   }

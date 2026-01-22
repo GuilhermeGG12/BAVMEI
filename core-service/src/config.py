@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     # Redis
     redis_host: str = "localhost"
     redis_port: int = 6379
+    redis_password: str = ""  # Deixar vazio em dev, preencher em produção
     
     # WhatsApp Service
     whatsapp_service_url: str = "http://localhost:3006"

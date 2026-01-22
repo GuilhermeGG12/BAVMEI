@@ -23,6 +23,15 @@ export default auth((req) => {
         return NextResponse.redirect(new URL("/login", nextUrl))
     }
 
+    // Role Validation: Bloquear consultores de acessar /usuarios
+    const isAdminOnlyRoute = nextUrl.pathname.startsWith('/usuarios')
+    if (isLoggedIn && isAdminOnlyRoute) {
+        const role = req.auth?.user?.role
+        if (role !== 'admin') {
+            return NextResponse.redirect(new URL("/", nextUrl))
+        }
+    }
+
     // Se está logado e está na página de login, redireciona para home
     if (isLoggedIn && isPublicRoute) {
         return NextResponse.redirect(new URL("/", nextUrl))

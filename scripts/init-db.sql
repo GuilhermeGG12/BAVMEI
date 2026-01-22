@@ -13,6 +13,7 @@ CREATE TABLE usuarios (
     nome VARCHAR(100) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
     senha_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(20) DEFAULT 'consultor' CHECK (role IN ('admin', 'consultor')),
     ativo BOOLEAN DEFAULT true,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -58,6 +59,8 @@ CREATE TABLE mensagens (
     atendimento_id UUID NOT NULL REFERENCES atendimentos(id) ON DELETE CASCADE,
     sender VARCHAR(10) NOT NULL CHECK (sender IN ('cliente', 'bot', 'consultor', 'user', 'consultant')),
     content TEXT NOT NULL,
+    media_type VARCHAR(20),  -- 'image', 'video', 'audio', 'document', NULL for text
+    media_url TEXT,          -- URL relativa do arquivo salvo
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -89,6 +92,24 @@ CREATE TABLE pagamentos (
 CREATE INDEX idx_pagamentos_external ON pagamentos(external_id);
 
 -- =============================================
+-- TABELA: lgpd_requests (solicitações de exclusão de dados)
+-- =============================================
+CREATE TABLE lgpd_requests (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    phone VARCHAR(60) NOT NULL,
+    request_type VARCHAR(20) DEFAULT 'exclusion' CHECK (request_type IN ('exclusion', 'export')),
+    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    requested_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    processed_at TIMESTAMP WITH TIME ZONE,
+    processed_by UUID REFERENCES usuarios(id),
+    rejection_reason TEXT
+);
+
+-- Índice para buscar por status
+CREATE INDEX idx_lgpd_requests_status ON lgpd_requests(status);
+CREATE INDEX idx_lgpd_requests_phone ON lgpd_requests(phone);
+
+-- =============================================
 -- TABELA: consultas_cnpj (cache)
 -- =============================================
 CREATE TABLE consultas_cnpj (
@@ -118,8 +139,9 @@ CREATE TRIGGER trigger_usuarios_updated_at
 -- USUÁRIO ADMIN INICIAL (senha: admin123)
 -- Hash gerado com bcrypt
 -- =============================================
-INSERT INTO usuarios (nome, email, senha_hash) VALUES (
+INSERT INTO usuarios (nome, email, senha_hash, role) VALUES (
     'Administrador',
     'admin@balcaomei.com.br',
-    '$2b$12$/zd8ZOMfJLY2StzDBXJMVOg2LJ4VoY6f4vSiCBL5Xu6.wJOJDhdWC'
-) ON CONFLICT (email) DO NOTHING;
+    '$2b$12$/zd8ZOMfJLY2StzDBXJMVOg2LJ4VoY6f4vSiCBL5Xu6.wJOJDhdWC',
+    'admin'
+) ON CONFLICT (email) DO UPDATE SET role = 'admin';

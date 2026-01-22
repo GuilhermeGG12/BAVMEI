@@ -17,6 +17,8 @@ router = APIRouter()
 class WhatsAppMessage(BaseModel):
     phone: str
     message: str
+    mediaType: str | None = None
+    mediaUrl: str | None = None
     timestamp: int | None = None
 
 

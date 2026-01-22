@@ -1,6 +1,27 @@
 import NextAuth from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 
+declare module "next-auth" {
+    interface User {
+        role?: string
+    }
+    interface Session {
+        user: {
+            id?: string
+            role?: string
+            name?: string | null
+            email?: string | null
+        }
+    }
+}
+
+declare module "@auth/core/jwt" {
+    interface JWT {
+        id?: string
+        role?: string
+    }
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
     providers: [
         Credentials({
@@ -38,7 +59,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                     return {
                         id: user.id,
                         email: user.email,
-                        name: user.nome
+                        name: user.nome,
+                        role: user.role
                     }
                 } catch (error) {
                     console.error('Auth error:', error)
@@ -54,12 +76,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         async jwt({ token, user }) {
             if (user) {
                 token.id = user.id
+                token.role = user.role
             }
             return token
         },
         async session({ session, token }) {
-            if (session.user && token.id) {
+            if (session.user) {
                 session.user.id = token.id as string
+                session.user.role = token.role as string
             }
             return session
         }

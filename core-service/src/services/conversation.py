@@ -77,7 +77,12 @@ _Digite o número da opção:_
 """
 
 
-async def process_message(phone: str, message: str) -> Optional[str]:
+async def process_message(
+    phone: str,
+    message: str,
+    media_type: str | None = None,
+    media_url: str | None = None
+) -> Optional[str]:
     """
     Processa mensagem recebida e retorna resposta
     """
@@ -99,8 +104,9 @@ async def process_message(phone: str, message: str) -> Optional[str]:
     if row:
         atendimento_id = row["id"]
         await db.execute(
-            "INSERT INTO mensagens (atendimento_id, sender, content) VALUES ($1, 'user', $2)",
-            atendimento_id, message
+            "INSERT INTO mensagens (atendimento_id, sender, content, media_type, media_url) "
+            "VALUES ($1, 'user', $2, $3, $4)",
+            atendimento_id, message, media_type, media_url
         )
     
     if not state:

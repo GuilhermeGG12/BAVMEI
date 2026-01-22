@@ -7,6 +7,7 @@ import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, S
 import { cn } from '@/lib/utils';
 import { io, Socket } from 'socket.io-client';
 import { Modal } from '@/components/ui/Modal';
+import { config } from '@/lib/config';
 
 interface Message {
     id: string;
@@ -45,6 +46,15 @@ export default function ChatPage() {
 
     const isAdmin = session?.user?.role === 'admin';
     const currentUserId = session?.user?.id;
+    const whatsappBaseUrl = config.getWhatsAppHttpUrl();
+    const resolveMediaUrl = useCallback((mediaUrl: string) => {
+        if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
+            return mediaUrl;
+        }
+
+        const needsSlash = !mediaUrl.startsWith('/');
+        return `${whatsappBaseUrl}${needsSlash ? '/' : ''}${mediaUrl}`;
+    }, [whatsappBaseUrl]);
 
     useEffect(() => {
         if (isAdmin) {
@@ -64,9 +74,7 @@ export default function ChatPage() {
     // 1. Conectar Socket.IO
     useEffect(() => {
         // Conecta no WhatsApp Service - URL dinâmica para produção
-        const socketUrl = typeof window !== 'undefined'
-            ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
-            : 'http://localhost:3006';
+        const socketUrl = config.getSocketUrl();
 
         const socket = io(socketUrl);
         socketRef.current = socket;
@@ -267,7 +275,7 @@ export default function ChatPage() {
         const files = event.target.files;
         if (!files || files.length === 0 || !selectedAtendimento) return;
 
-        const whatsappUrl = 'http://localhost:3006';
+        const whatsappUrl = whatsappBaseUrl;
 
         // Processa cada arquivo
         for (let i = 0; i < files.length; i++) {
@@ -602,15 +610,15 @@ export default function ChatPage() {
                                                 {/* Render media if present */}
                                                 {m.media_type === 'image' && m.media_url && (
                                                     <img
-                                                        src={`http://localhost:3006${m.media_url}`}
+                                                        src={resolveMediaUrl(m.media_url)}
                                                         alt="Imagem enviada"
                                                         className="max-w-full rounded-lg mb-2 cursor-pointer hover:opacity-90 transition-opacity"
-                                                        onClick={() => window.open(`http://localhost:3006${m.media_url}`, '_blank')}
+                                                        onClick={() => window.open(resolveMediaUrl(m.media_url), '_blank')}
                                                     />
                                                 )}
                                                 {m.media_type === 'document' && m.media_url && (
                                                     <a
-                                                        href={`http://localhost:3006${m.media_url}`}
+                                                        href={resolveMediaUrl(m.media_url)}
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                         className="flex items-center gap-2 p-2 bg-black/10 rounded-lg mb-2 hover:bg-black/20 transition-colors"
@@ -621,14 +629,14 @@ export default function ChatPage() {
                                                 {m.media_type === 'audio' && m.media_url && (
                                                     <audio
                                                         controls
-                                                        src={`http://localhost:3006${m.media_url}`}
+                                                        src={resolveMediaUrl(m.media_url)}
                                                         className="max-w-full mb-2"
                                                     />
                                                 )}
                                                 {m.media_type === 'video' && m.media_url && (
                                                     <video
                                                         controls
-                                                        src={`http://localhost:3006${m.media_url}`}
+                                                        src={resolveMediaUrl(m.media_url)}
                                                         className="max-w-full rounded-lg mb-2"
                                                     />
                                                 )}

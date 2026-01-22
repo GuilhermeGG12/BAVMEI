@@ -26,6 +26,24 @@ export function getSocketUrl(): string {
     return 'http://localhost:3006';
 }
 
+// HTTP URL for WhatsApp service (media downloads/uploads)
+export function getWhatsAppHttpUrl(): string {
+    if (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_WHATSAPP_URL) {
+        return process.env.NEXT_PUBLIC_WHATSAPP_URL;
+    }
+
+    if (typeof window !== 'undefined') {
+        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+            return 'http://localhost:3006';
+        }
+
+        return `${window.location.protocol}//${window.location.hostname}:3006`;
+    }
+
+    return 'http://localhost:3006';
+}
+
 export const config = {
     getSocketUrl,
+    getWhatsAppHttpUrl,
 };

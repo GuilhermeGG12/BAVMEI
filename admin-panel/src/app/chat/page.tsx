@@ -38,13 +38,24 @@ export default function ChatPage() {
     const [isResolving, setIsResolving] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
-    const [queueFilter, setQueueFilter] = useState<'meus' | 'fila' | 'todos'>('todos');
+    const [queueFilter, setQueueFilter] = useState<'meus' | 'fila' | 'todos'>('meus');
     const scrollRef = useRef<HTMLDivElement>(null);
     const socketRef = useRef<Socket | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const isAdmin = session?.user?.role === 'admin';
     const currentUserId = session?.user?.id;
+
+    useEffect(() => {
+        if (isAdmin) {
+            setQueueFilter('todos');
+            return;
+        }
+
+        if (queueFilter === 'todos') {
+            setQueueFilter('meus');
+        }
+    }, [isAdmin, queueFilter]);
 
     // Modal states
     const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -324,7 +335,7 @@ export default function ChatPage() {
     const atendimentosFiltrados = atendimentos
         .filter(at => {
             // Filtro de fila
-            if (queueFilter === 'meus') {
+            if (queueFilter === 'meus' || (!isAdmin && queueFilter === 'todos')) {
                 return at.consultor_id === currentUserId;
             } else if (queueFilter === 'fila') {
                 return at.status === 'waiting' && !at.consultor_id;

@@ -6,13 +6,19 @@
 
 import makeWASocket, {
     DisconnectReason,
-    useMultiFileAuthState
+    useMultiFileAuthState,
+    downloadMediaMessage
 } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
 import pino from 'pino';
 import Redis from 'ioredis';
+import fs from 'fs';
+import path from 'path';
 
 import { io, logger } from './index.js';
+
+// Diretório para armazenar mídia recebida
+const UPLOADS_DIR = './uploads';
 
 // Redis client
 const redis = new Redis({
@@ -163,13 +169,19 @@ async function handleIncomingMessage(msg) {
     }
 
     const phone = targetJid.split('@')[0];
-    const messageContent = extractMessageContent(msg);
+    const messageInfo = extractMessageContent(msg);
 
-    if (!messageContent) return;
+    if (!messageInfo) return;
 
-    logger.info({ phone, message: messageContent }, 'Mensagem recebida');
+    logger.info({ phone, message: messageInfo.text, mediaType: messageInfo.mediaType }, 'Mensagem recebida');
 
     try {
+        // Se tiver mídia, baixa e salva
+        let mediaData = null;
+        if (messageInfo.mediaType) {
+            mediaData = await downloadAndSaveMedia(msg, phone);
+        }
+
         // Verifica se está em modo transbordo
         const state = await redis.get(`state:${phone}`);
 
@@ -178,7 +190,10 @@ async function handleIncomingMessage(msg) {
         io.emit('new_message', {
             phone,
             sender: 'cliente',
-            content: messageContent,
+            content: messageInfo.text,
+            mediaType: messageInfo.mediaType,
+            mediaUrl: mediaData?.url || null,
+            mimetype: mediaData?.mimetype || null,
             timestamp: new Date().toISOString()
         });
 
@@ -196,7 +211,9 @@ async function handleIncomingMessage(msg) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 phone,
-                message: messageContent,
+                message: messageInfo.text,
+                mediaType: messageInfo.mediaType,
+                mediaUrl: mediaData?.url || null,
                 timestamp: msg.messageTimestamp
             })
         });
@@ -212,6 +229,7 @@ async function handleIncomingMessage(msg) {
 
 /**
  * Extrai conteúdo de texto da mensagem
+ * Retorna objeto com text e media info
  */
 function extractMessageContent(msg) {
     const message = msg.message;
@@ -219,34 +237,115 @@ function extractMessageContent(msg) {
 
     // Mensagem de texto simples
     if (message.conversation) {
-        return message.conversation;
+        return { text: message.conversation, mediaType: null };
     }
 
     // Mensagem de texto extendida
     if (message.extendedTextMessage?.text) {
-        return message.extendedTextMessage.text;
+        return { text: message.extendedTextMessage.text, mediaType: null };
     }
 
-    // Legenda de imagem/vídeo
-    if (message.imageMessage?.caption) {
-        return `[IMAGEM] ${message.imageMessage.caption}`;
+    // Imagem
+    if (message.imageMessage) {
+        return {
+            text: message.imageMessage.caption || '[IMAGEM]',
+            mediaType: 'image',
+            mimetype: message.imageMessage.mimetype
+        };
     }
 
-    if (message.videoMessage?.caption) {
-        return `[VÍDEO] ${message.videoMessage.caption}`;
+    // Vídeo
+    if (message.videoMessage) {
+        return {
+            text: message.videoMessage.caption || '[VÍDEO]',
+            mediaType: 'video',
+            mimetype: message.videoMessage.mimetype
+        };
     }
 
     // Documento
     if (message.documentMessage) {
-        return `[DOCUMENTO] ${message.documentMessage.fileName || 'arquivo'}`;
+        return {
+            text: `[DOCUMENTO] ${message.documentMessage.fileName || 'arquivo'}`,
+            mediaType: 'document',
+            mimetype: message.documentMessage.mimetype,
+            filename: message.documentMessage.fileName
+        };
     }
 
     // Áudio
     if (message.audioMessage) {
-        return '[ÁUDIO]';
+        return {
+            text: '[ÁUDIO]',
+            mediaType: 'audio',
+            mimetype: message.audioMessage.mimetype
+        };
     }
 
     return null;
+}
+
+/**
+ * Baixa e salva mídia recebida
+ * Retorna URL relativa do arquivo salvo
+ */
+async function downloadAndSaveMedia(msg, phone) {
+    try {
+        // Garante que o diretório existe
+        const phoneDir = path.join(UPLOADS_DIR, phone);
+        if (!fs.existsSync(phoneDir)) {
+            fs.mkdirSync(phoneDir, { recursive: true });
+        }
+
+        // Baixa a mídia
+        const buffer = await downloadMediaMessage(
+            msg,
+            'buffer',
+            {},
+            {
+                logger,
+                reuploadRequest: sock.updateMediaMessage
+            }
+        );
+
+        // Determina extensão baseado no tipo
+        const message = msg.message;
+        let ext = 'bin';
+        let mimetype = 'application/octet-stream';
+
+        if (message.imageMessage) {
+            ext = message.imageMessage.mimetype?.includes('png') ? 'png' : 'jpg';
+            mimetype = message.imageMessage.mimetype;
+        } else if (message.videoMessage) {
+            ext = 'mp4';
+            mimetype = message.videoMessage.mimetype;
+        } else if (message.documentMessage) {
+            ext = path.extname(message.documentMessage.fileName || '.bin').slice(1) || 'bin';
+            mimetype = message.documentMessage.mimetype;
+        } else if (message.audioMessage) {
+            ext = message.audioMessage.mimetype?.includes('ogg') ? 'ogg' : 'mp3';
+            mimetype = message.audioMessage.mimetype;
+        }
+
+        // Gera nome único
+        const timestamp = Date.now();
+        const filename = `${timestamp}.${ext}`;
+        const filepath = path.join(phoneDir, filename);
+
+        // Salva arquivo
+        fs.writeFileSync(filepath, buffer);
+
+        logger.info({ phone, filename, mimetype }, 'Mídia salva');
+
+        return {
+            url: `/uploads/${phone}/${filename}`,
+            mimetype,
+            filename
+        };
+    } catch (error) {
+        logger.error({ phone, error: error.message }, 'Erro ao baixar mídia');
+        return null;
+    }
 }
 
 /**
@@ -281,4 +380,23 @@ export async function sendDocument(phone, buffer, filename, mimetype = 'applicat
     });
 
     logger.info({ phone, filename }, 'Documento enviado');
+}
+
+/**
+ * Envia imagem
+ */
+export async function sendImage(phone, buffer, caption = '', mimetype = 'image/jpeg') {
+    if (!sock || connectionStatus !== 'connected') {
+        throw new Error('WhatsApp não conectado');
+    }
+
+    const jid = `${phone}@s.whatsapp.net`;
+
+    await sock.sendMessage(jid, {
+        image: buffer,
+        caption,
+        mimetype
+    });
+
+    logger.info({ phone, caption: caption.substring(0, 50) }, 'Imagem enviada');
 }

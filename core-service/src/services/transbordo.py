@@ -40,6 +40,10 @@ async def check_needs_human(situacao: str, dados: dict) -> bool:
     # Verifica situação cadastral
     for trigger in TRANSBORDO_TRIGGERS["situacoes"]:
         if trigger in situacao_lower:
+            # EXCEÇÃO: Se for INAPTA mas for MEI, permite continuar
+            if trigger == "inapta" and dados.get("opcao_pelo_mei") is True:
+                continue
+                
             return True
     
     return False

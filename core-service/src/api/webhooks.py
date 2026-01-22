@@ -17,6 +17,8 @@ router = APIRouter()
 class WhatsAppMessage(BaseModel):
     phone: str
     message: str
+    mediaType: str | None = None
+    mediaUrl: str | None = None
     timestamp: int | None = None
 
 
@@ -35,7 +37,12 @@ async def whatsapp_webhook(msg: WhatsAppMessage):
     Recebe mensagens do WhatsApp Service
     """
     try:
-        response = await process_message(msg.phone, msg.message)
+        response = await process_message(
+            msg.phone,
+            msg.message,
+            media_type=msg.mediaType,
+            media_url=msg.mediaUrl
+        )
         return {"success": True, "response": response}
     
     except Exception as e:

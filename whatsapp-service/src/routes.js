@@ -8,9 +8,12 @@ import {
     getConnectionStatus,
     getCurrentQR,
     sendTextMessage,
-    sendDocument
+    sendDocument,
+    sendImage
 } from './connection.js';
 import { logger } from './index.js';
+import express from 'express';
+import path from 'path';
 
 /**
  * Configura rotas da API
@@ -157,6 +160,16 @@ export function setupRoutes(app) {
             res.status(500).json({ error: error.message });
         }
     });
+
+    // =========================================
+    // STATIC FILES (Uploads)
+    // =========================================
+
+    /**
+     * Serve arquivos de mídia recebida
+     * GET /uploads/:phone/:filename
+     */
+    app.use('/uploads', express.static(path.resolve('./uploads')));
 
     logger.info('📡 Rotas da API configuradas');
 }

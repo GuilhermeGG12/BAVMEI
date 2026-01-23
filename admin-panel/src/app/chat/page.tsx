@@ -2,15 +2,19 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X, CheckCircle } from 'lucide-react';
+import { useSession } from 'next-auth/react';
+import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X, CheckCircle, User, Paperclip } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { io, Socket } from 'socket.io-client';
 import { Modal } from '@/components/ui/Modal';
+import { config } from '@/lib/config';
 
 interface Message {
     id: string;
     sender: 'bot' | 'user' | 'consultant';
     content: string;
+    media_type?: string;
+    media_url?: string;
     created_at: string;
 }
 
@@ -19,12 +23,14 @@ interface Atendimento {
     phone: string;
     razao_social?: string;
     status: 'bot' | 'waiting' | 'human' | 'resolved';
+    consultor_id?: string;
     created_at: string;
     unread?: number;
 }
 
 export default function ChatPage() {
     const searchParams = useSearchParams();
+    const { data: session } = useSession();
     const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
     const [selectedAtendimento, setSelectedAtendimento] = useState<Atendimento | null>(null);
     const [messages, setMessages] = useState<Message[]>([]);
@@ -33,8 +39,33 @@ export default function ChatPage() {
     const [isResolving, setIsResolving] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
+    const [queueFilter, setQueueFilter] = useState<'meus' | 'fila' | 'todos'>('meus');
     const scrollRef = useRef<HTMLDivElement>(null);
     const socketRef = useRef<Socket | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const isAdmin = session?.user?.role === 'admin';
+    const currentUserId = session?.user?.id;
+    const whatsappBaseUrl = config.getWhatsAppHttpUrl();
+    const resolveMediaUrl = useCallback((mediaUrl: string) => {
+        if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
+            return mediaUrl;
+        }
+
+        const needsSlash = !mediaUrl.startsWith('/');
+        return `${whatsappBaseUrl}${needsSlash ? '/' : ''}${mediaUrl}`;
+    }, [whatsappBaseUrl]);
+
+    useEffect(() => {
+        if (isAdmin) {
+            setQueueFilter('todos');
+            return;
+        }
+
+        if (queueFilter === 'todos') {
+            setQueueFilter('meus');
+        }
+    }, [isAdmin, queueFilter]);
 
     // Modal states
     const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -43,9 +74,7 @@ export default function ChatPage() {
     // 1. Conectar Socket.IO
     useEffect(() => {
         // Conecta no WhatsApp Service - URL dinâmica para produção
-        const socketUrl = typeof window !== 'undefined'
-            ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
-            : 'http://localhost:3006';
+        const socketUrl = config.getSocketUrl();
 
         const socket = io(socketUrl);
         socketRef.current = socket;
@@ -78,6 +107,8 @@ export default function ChatPage() {
                     id: Math.random().toString(),
                     sender: data.sender === 'cliente' ? 'user' : 'bot',
                     content: data.content,
+                    media_type: data.mediaType || undefined,
+                    media_url: data.mediaUrl || undefined,
                     created_at: data.timestamp
                 };
                 setMessages(prev => [...prev, newMsg]);
@@ -187,7 +218,8 @@ export default function ChatPage() {
     const assumirAtendimento = async () => {
         if (!selectedAtendimento) return;
         try {
-            await fetch(`/api/atendimentos/${selectedAtendimento.id}/assumir?consultor_id=admin-1`, {
+            const consultorId = session?.user?.id || '';
+            await fetch(`/api/atendimentos/${selectedAtendimento.id}/assumir?consultor_id=${consultorId}`, {
                 method: 'POST'
             });
 
@@ -238,8 +270,87 @@ export default function ChatPage() {
         }
     };
 
-    // Filtrar atendimentos
+    // Upload de arquivo (imagem/PDF) - suporta múltiplos arquivos
+    const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const files = event.target.files;
+        if (!files || files.length === 0 || !selectedAtendimento) return;
+
+        const whatsappUrl = whatsappBaseUrl;
+
+        // Processa cada arquivo
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+
+            // Converte para base64
+            const base64 = await new Promise<string>((resolve) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const result = (reader.result as string).split(',')[1];
+                    resolve(result);
+                };
+                reader.readAsDataURL(file);
+            });
+
+            const isImage = file.type.startsWith('image/');
+            const mediaContent = isImage ? '[IMAGEM ENVIADA]' : `[DOCUMENTO] ${file.name}`;
+
+            try {
+                const response = await fetch(`${whatsappUrl}/send-media`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        to: selectedAtendimento.phone,
+                        filename: file.name,
+                        base64,
+                        mimetype: file.type
+                    })
+                });
+
+                if (response.ok) {
+                    // Salva no banco de dados para persistir
+                    await fetch(`/api/atendimentos/${selectedAtendimento.id}/media`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            content: mediaContent,
+                            media_type: isImage ? 'image' : 'document',
+                            media_url: null // O arquivo foi enviado diretamente, não temos URL local
+                        })
+                    });
+
+                    // Adiciona mensagem visual local
+                    const newMsg: Message = {
+                        id: Math.random().toString(),
+                        sender: 'consultant',
+                        content: mediaContent,
+                        media_type: isImage ? 'image' : 'document',
+                        created_at: new Date().toISOString()
+                    };
+                    setMessages(prev => [...prev, newMsg]);
+                }
+            } catch (error) {
+                console.error('Erro ao enviar arquivo:', error);
+            }
+        }
+
+        // Limpa o input
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
+
+    // Filtrar atendimentos por fila e status
     const atendimentosFiltrados = atendimentos
+        .filter(at => {
+            // Filtro de fila
+            if (queueFilter === 'meus' || (!isAdmin && queueFilter === 'todos')) {
+                return at.consultor_id === currentUserId;
+            } else if (queueFilter === 'fila') {
+                return at.status === 'waiting' && !at.consultor_id;
+            }
+            // 'todos' mostra tudo (só admin deveria ver)
+            return true;
+        })
         .filter(at => statusFilter ? at.status === statusFilter : true)
         .filter(at =>
             !searchQuery ||
@@ -281,6 +392,29 @@ export default function ChatPage() {
                                 </button>
                             )}
                         </div>
+                    </div>
+
+                    {/* Tabs de Fila */}
+                    <div className="px-4 py-2 bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 flex gap-1">
+                        {[
+                            { key: 'meus', label: 'Meus', icon: User },
+                            { key: 'fila', label: 'Fila', icon: Clock },
+                            ...(isAdmin ? [{ key: 'todos', label: 'Todos', icon: MessageSquare }] : [])
+                        ].map((tab) => (
+                            <button
+                                key={tab.key}
+                                onClick={() => setQueueFilter(tab.key as 'meus' | 'fila' | 'todos')}
+                                className={cn(
+                                    "flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all",
+                                    queueFilter === tab.key
+                                        ? "bg-emerald-500 text-white shadow-sm"
+                                        : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
+                                )}
+                            >
+                                <tab.icon className="w-3.5 h-3.5" />
+                                {tab.label}
+                            </button>
+                        ))}
                     </div>
 
                     {/* Filtros de Status */}
@@ -473,6 +607,40 @@ export default function ChatPage() {
                                                         ? "bg-blue-600 text-white rounded-tl-none opacity-90"
                                                         : "bg-white text-gray-800 border border-gray-100 rounded-tl-none"
                                             )}>
+                                                {/* Render media if present */}
+                                                {m.media_type === 'image' && m.media_url && (
+                                                    <img
+                                                        src={resolveMediaUrl(m.media_url)}
+                                                        alt="Imagem enviada"
+                                                        className="max-w-full rounded-lg mb-2 cursor-pointer hover:opacity-90 transition-opacity"
+                                                        onClick={() => window.open(resolveMediaUrl(m.media_url), '_blank')}
+                                                    />
+                                                )}
+                                                {m.media_type === 'document' && m.media_url && (
+                                                    <a
+                                                        href={resolveMediaUrl(m.media_url)}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="flex items-center gap-2 p-2 bg-black/10 rounded-lg mb-2 hover:bg-black/20 transition-colors"
+                                                    >
+                                                        📄 <span className="underline">Baixar documento</span>
+                                                    </a>
+                                                )}
+                                                {m.media_type === 'audio' && m.media_url && (
+                                                    <audio
+                                                        controls
+                                                        src={resolveMediaUrl(m.media_url)}
+                                                        className="max-w-full mb-2"
+                                                    />
+                                                )}
+                                                {m.media_type === 'video' && m.media_url && (
+                                                    <video
+                                                        controls
+                                                        src={resolveMediaUrl(m.media_url)}
+                                                        className="max-w-full rounded-lg mb-2"
+                                                    />
+                                                )}
+                                                {/* Text content */}
                                                 {m.content}
                                                 <div className={cn(
                                                     "text-[10px] mt-1 flex items-center justify-end gap-1 opacity-70",
@@ -496,6 +664,26 @@ export default function ChatPage() {
                         {/* Input Area */}
                         <div className="p-4 bg-white border-t border-gray-100 border-b">
                             <div className="flex items-end gap-3 max-w-4xl mx-auto">
+                                {/* Hidden file input */}
+                                <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    onChange={handleFileUpload}
+                                    accept="image/*,.pdf,.doc,.docx"
+                                    multiple
+                                    className="hidden"
+                                />
+
+                                {/* Attach button */}
+                                <button
+                                    onClick={() => fileInputRef.current?.click()}
+                                    disabled={selectedAtendimento.status === 'bot'}
+                                    className="w-12 h-12 bg-gray-100 text-gray-600 rounded-2xl flex items-center justify-center hover:bg-gray-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                    title="Anexar arquivo"
+                                >
+                                    <Paperclip className="w-5 h-5" />
+                                </button>
+
                                 <div className="flex-1 bg-gray-100 rounded-2xl px-4 py-3 flex items-end">
                                     <textarea
                                         disabled={selectedAtendimento.status === 'bot'}

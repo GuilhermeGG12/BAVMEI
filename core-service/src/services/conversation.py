@@ -28,6 +28,22 @@ class State(str, Enum):
     GENERATING_DAS = "GENERATING_DAS"            # Playwright gerando DAS
     TRANSFERRED = "TRANSFERRED"                  # Com consultor humano
     RESOLVED = "RESOLVED"                        # Encerrado
+    AWAITING_LGPD_CONFIRM = "AWAITING_LGPD_CONFIRM"  # Aguardando confirmação LGPD
+
+
+# Frases que indicam solicitação LGPD
+LGPD_PHRASES = [
+    "excluir dados", "excluir meus dados",
+    "apagar dados", "apagar meus dados",
+    "deletar dados", "deletar meus dados",
+    "remover dados", "remover meus dados",
+    "direito ao esquecimento",
+    "lgpd", "lei de proteção de dados",
+    "não quero mais meus dados", "nao quero mais meus dados",
+    "sair do sistema", "me tirar do sistema",
+    "deletar meu cadastro", "excluir meu cadastro",
+    "quero ser esquecido", "me esqueçam", "me esquecam"
+]
 
 
 # Menu de serviços
@@ -61,7 +77,12 @@ _Digite o número da opção:_
 """
 
 
-async def process_message(phone: str, message: str) -> Optional[str]:
+async def process_message(
+    phone: str,
+    message: str,
+    media_type: str | None = None,
+    media_url: str | None = None
+) -> Optional[str]:
     """
     Processa mensagem recebida e retorna resposta
     """
@@ -83,8 +104,9 @@ async def process_message(phone: str, message: str) -> Optional[str]:
     if row:
         atendimento_id = row["id"]
         await db.execute(
-            "INSERT INTO mensagens (atendimento_id, sender, content) VALUES ($1, 'user', $2)",
-            atendimento_id, message
+            "INSERT INTO mensagens (atendimento_id, sender, content, media_type, media_url) "
+            "VALUES ($1, 'user', $2, $3, $4)",
+            atendimento_id, message, media_type, media_url
         )
     
     if not state:
@@ -92,6 +114,58 @@ async def process_message(phone: str, message: str) -> Optional[str]:
     
     # ========== COMANDOS GLOBAIS ==========
     msg_lower = message.lower().strip()
+    
+    # LGPD - Detecção de solicitação de exclusão
+    if state == State.AWAITING_LGPD_CONFIRM:
+        # Aguardando confirmação
+        if msg_lower == "confirmar":
+            # Registra solicitação no banco
+            import httpx
+            from src.config import settings
+            try:
+                async with httpx.AsyncClient() as client:
+                    await client.post(
+                        f"http://localhost:8000/api/admin/lgpd-requests",
+                        params={"phone": phone}
+                    )
+            except Exception as e:
+                print(f"Erro ao registrar LGPD: {e}")
+            
+            response = (
+                "✅ *Solicitação registrada com sucesso!*\n\n"
+                "Sua solicitação de exclusão de dados foi recebida conforme a LGPD (Lei nº 13.709/2018).\n\n"
+                "Um administrador irá processá-la em até 15 dias úteis.\n"
+                "Você receberá uma confirmação quando seus dados forem excluídos.\n\n"
+                "Agradecemos seu contato! 🙏"
+            )
+            await cache.set_state(phone, State.RESOLVED)
+            await send_message(phone, response)
+            return response
+        elif msg_lower in ["cancelar", "não", "nao", "voltar"]:
+            response = (
+                "❌ Solicitação cancelada.\n\n"
+                "Seus dados permanecem em nosso sistema. "
+                "Se precisar de algo mais, estou à disposição!"
+            )
+            # Volta ao estado anterior (menu ou inicial)
+            await cache.set_state(phone, State.SERVICE_MENU)
+            await send_message(phone, response)
+            return response
+    
+    # Detecta frases LGPD
+    if any(phrase in msg_lower for phrase in LGPD_PHRASES):
+        response = (
+            "🛡️ *Solicitação LGPD - Exclusão de Dados*\n\n"
+            "Você está solicitando a exclusão de todos os seus dados do nosso sistema, "
+            "conforme o Direito ao Esquecimento (LGPD Art. 18, VI).\n\n"
+            "⚠️ *Atenção:* Esta ação é irreversível. Todos os seus dados pessoais, "
+            "mensagens e histórico serão permanentemente excluídos.\n\n"
+            "Para confirmar, digite *CONFIRMAR*\n"
+            "Para cancelar, digite *CANCELAR*"
+        )
+        await cache.set_state(phone, State.AWAITING_LGPD_CONFIRM)
+        await send_message(phone, response)
+        return response
     
     # Transbordo humano
     from src.services.transbordo import check_message_needs_human

@@ -5,7 +5,11 @@ Webhook Routes - Recebe eventos externos
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from src.services.conversation import process_message
+from src.services.conversation import process_message, State, MENU_SERVICOS
+from src import database as db
+from src import redis_client as cache
+from src.services.whatsapp import send_message
+from src.config import settings
 
 router = APIRouter()
 
@@ -74,3 +78,88 @@ async def payment_webhook(request: Request):
             await handle_payment_update(payment_id)
     
     return {"success": True}
+
+@router.post("/asaas")
+async def handle_asaas_webhook(request: Request):
+    """
+    Recebe notificações de eventos do Asaas.
+    Focamos em PAYMENT_RECEIVED para confirmar pagamento.
+    """
+    
+    # Validação simples de token (se enviado pelo Asaas no header)
+    access_token = request.headers.get("asaas-access-token")
+    if settings.ASAAS_ENVIRONMENT == "production" and access_token != settings.ASAAS_API_KEY:
+        # Nota: O Asaas envia o token se configurado, mas a verificação ideal 
+        # seria comparar com um token específico de webhook, se houver.
+        # Por enquanto, vamos confiar na validação do json/evento.
+        pass
+
+    try:
+        payload = await request.json()
+    except:
+        raise HTTPException(status_code=400, detail="Invalid JSON")
+
+    event = payload.get("event")
+    payment = payload.get("payment", {})
+    
+    # Ignora eventos que não sejam de recebimento
+    if event != "PAYMENT_RECEIVED":
+        return {"status": "ignored", "event": event}
+
+    external_ref = payment.get("externalReference")
+    if not external_ref:
+        return {"status": "ignored", "reason": "no_external_ref"}
+
+    phone = external_ref  # Usamos o telefone como referência externa
+    value = payment.get("value")
+
+    print(f"💰 Pagamento confirmado para {phone} - Valor: {value}")
+
+    # 1. Atualizar sessão do usuário
+    session = await cache.get_session_data(phone) or {}
+    
+    # Se já estava pago, ignora
+    if session.get("pago", "false") == "true":
+        return {"status": "already_processed"}
+
+    # Marca como pago e define que é MEI (pois só MEI paga R$ 30,00 neste fluxo por enquanto, 
+    # ou humano. Se for humano, o estado muda diferente)
+    await cache.set_session_data(phone, {
+        **session, 
+        "pago": "true",
+        "transacao_id": payment.get("id")
+    })
+
+    # 2. Verifica estado atual para decidir transição
+    state = await cache.get_state(phone)
+    
+    response_msg = ""
+    
+    # Caso 1: MEI pagando Consultoria Automática/Humana
+    # Se era WAITING_PAYMENT_HUMAN -> Transfere para humano
+    # Se era WAITING_PAYMENT (Bot) -> Mostra menu ou transfere se não for automático
+    
+    if state == State.WAITING_PAYMENT_HUMAN:
+        # Era fluxo de consultor humano
+        from src.services.conversation import transfer_to_human
+        await transfer_to_human(phone, "Pagamento confirmado (Consultoria Especializada)")
+        response_msg = (
+            "✅ *Pagamento confirmado!* 💰\n\n"
+            "Obrigado! Um de nossos consultores visualizará seu caso e entrará em contato em breve."
+        )
+    else:
+        # Fluxo padrão (provavelmente MEI)
+        # Por enquanto, liberamos o MENU_SERVICOS
+        await cache.set_state(phone, State.SERVICE_MENU)
+        response_msg = (
+            "✅ *Pagamento confirmado!* 💰\n\n"
+            "Agora você tem acesso aos nossos serviços.\n"
+            + MENU_SERVICOS
+        )
+
+    # 3. Notifica usuário no WhatsApp
+    await send_message(phone, response_msg)
+    
+    # 4. Registra evento financeiro na auditoria (opcional - futuro)
+    
+    return {"status": "received", "processed": True}

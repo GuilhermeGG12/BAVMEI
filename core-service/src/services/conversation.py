@@ -335,22 +335,51 @@ async def handle_offer_human(phone: str, message: str, session: dict) -> str:
     # Aceita - vai para pagamento (depois transbordo)
     await cache.set_state(phone, State.WAITING_PAYMENT_HUMAN)
     
-    from src.services.payment import create_pix_payment
+    from src.services.asaas import AsaasService
+    from src.config import settings
+    asaas = AsaasService()
     
-    await send_message(phone, "💳 Gerando Pix...")
+    await send_message(phone, "💳 Gerando Pix com Asaas...")
     
-    pix_data = await create_pix_payment(phone, session.get("cnpj", ""))
+    # 1. Cria/Busca Cliente
+    cnpj = session.get("cnpj", "")
+    customer = await asaas.create_customer(
+        name=session.get("razao_social", "Cliente"),
+        cpf=cnpj,
+        phone=phone
+    )
     
-    if not pix_data:
-        response = "❌ Erro ao gerar pagamento. Tente novamente em instantes."
+    if not customer:
+        response = "❌ Erro ao criar cadastro. Tente novamente."
+        await send_message(phone, response)
+        return response
+        
+    # 2. Gera Cobrança Pix
+    charge = await asaas.create_pix_charge(
+        customer_id=customer["id"],
+        value=float(settings.ATENDIMENTO_VALOR) / 100, # Centavos para Reais
+        description="Consultoria MEI",
+        external_ref=phone
+    )
+    
+    if not charge:
+        response = "❌ Erro ao gerar cobrança. Tente novamente."
+        await send_message(phone, response)
+        return response
+        
+    # 3. Obtém Payload Pix
+    pix_qr = await asaas.get_pix_qrcode(charge["id"])
+    
+    if not pix_qr:
+        response = "❌ Erro ao obter QR Code. Tente novamente."
         await send_message(phone, response)
         return response
     
     response = (
         "✅ *Pix gerado!*\n\n"
-        f"💰 *Valor:* R$ 30,00\n\n"
+        f"💰 *Valor:* R$ {charge['value']:.2f}\n\n"
         f"📋 *Pix Copia e Cola:*\n"
-        f"```{pix_data['copia_cola']}```\n\n"
+        f"```{pix_qr['payload']}```\n\n"
         "⏳ Após o pagamento, um contador entrará em contato!"
     )
     
@@ -379,22 +408,51 @@ async def handle_waiting_payment(phone: str, message: str, session: dict) -> str
         await send_message(phone, response)
         return response
     
-    from src.services.payment import create_pix_payment
+    from src.services.asaas import AsaasService
+    from src.config import settings
+    asaas = AsaasService()
     
-    await send_message(phone, "💳 Gerando Pix...")
+    await send_message(phone, "💳 Gerando Pix com Asaas...")
     
-    pix_data = await create_pix_payment(phone, session.get("cnpj", ""))
+    # 1. Cria/Busca Cliente
+    cnpj = session.get("cnpj", "")
+    customer = await asaas.create_customer(
+        name=session.get("razao_social", "Cliente MEI"),
+        cpf=cnpj,
+        phone=phone
+    )
     
-    if not pix_data:
-        response = "❌ Erro ao gerar pagamento. Tente novamente em instantes."
+    if not customer:
+        response = "❌ Erro ao criar cadastro no Asaas. Tente novamente."
+        await send_message(phone, response)
+        return response
+        
+    # 2. Gera Cobrança Pix
+    charge = await asaas.create_pix_charge(
+        customer_id=customer["id"],
+        value=float(settings.ATENDIMENTO_VALOR) / 100, # Centavos para Reais
+        description="Atendimento MEI",
+        external_ref=phone
+    )
+    
+    if not charge:
+        response = "❌ Erro ao gerar cobrança. Tente novamente."
+        await send_message(phone, response)
+        return response
+    
+    # 3. Obtém Payload Pix
+    pix_qr = await asaas.get_pix_qrcode(charge["id"])
+    
+    if not pix_qr:
+        response = "❌ Erro ao obter QR Code. Tente novamente."
         await send_message(phone, response)
         return response
     
     response = (
         "✅ *Pix gerado com sucesso!*\n\n"
-        f"💰 *Valor:* R$ 30,00\n\n"
+        f"💰 *Valor:* R$ {charge['value']:.2f}\n\n"
         f"📋 *Pix Copia e Cola:*\n"
-        f"```{pix_data['copia_cola']}```\n\n"
+        f"```{pix_qr['payload']}```\n\n"
         "⏳ Assim que eu confirmar o pagamento, te mostro o menu de serviços!"
     )
     

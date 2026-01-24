@@ -375,16 +375,36 @@ async def handle_offer_human(phone: str, message: str, session: dict) -> str:
         await send_message(phone, response)
         return response
     
-    response = (
-        "✅ *Pix gerado!*\n\n"
+    response_intro = (
+        "✅ *Pix gerado com sucesso!*\n\n"
         f"💰 *Valor:* R$ {charge['value']:.2f}\n\n"
-        f"📋 *Pix Copia e Cola:*\n"
-        f"```{pix_qr['payload']}```\n\n"
-        "⏳ Após o pagamento, um contador entrará em contato!"
+        "📋 *Copie o código abaixo e cole no seu banco:* 👇"
     )
+    await send_message(phone, response_intro)
     
-    await send_message(phone, response)
-    return response
+    # Mensagem separada só com o código
+    await send_message(phone, pix_qr['payload'])
+    
+    # Salva no banco para métricas
+    try:
+        # Busca ID do atendimento
+        row = await db.fetch_one(
+            "SELECT id FROM atendimentos WHERE phone = $1 AND status = 'bot' ORDER BY created_at DESC LIMIT 1",
+            phone
+        )
+        if row:
+            atendimento_id = row["id"]
+            # Insere pagamento pendente
+            await db.execute("""
+                INSERT INTO pagamentos (atendimento_id, external_id, valor_centavos, pix_copia_cola, status)
+                VALUES ($1, $2, $3, $4, 'pending')
+            """, atendimento_id, charge["id"], int(charge["value"] * 100), pix_qr['payload'])
+            print(f"✅ Pagamento Asaas salvo no banco: {charge['id']}")
+    except Exception as e:
+        print(f"❌ Erro ao salvar pagamento no banco: {e}")
+
+    await send_message(phone, "⏳ Após o pagamento, um contador entrará em contato!")
+    return response_intro
 
 
 async def handle_waiting_payment_human(phone: str, message: str, session: dict) -> str:
@@ -448,16 +468,36 @@ async def handle_waiting_payment(phone: str, message: str, session: dict) -> str
         await send_message(phone, response)
         return response
     
-    response = (
+    response_intro = (
         "✅ *Pix gerado com sucesso!*\n\n"
         f"💰 *Valor:* R$ {charge['value']:.2f}\n\n"
-        f"📋 *Pix Copia e Cola:*\n"
-        f"```{pix_qr['payload']}```\n\n"
-        "⏳ Assim que eu confirmar o pagamento, te mostro o menu de serviços!"
+        "📋 *Copie o código abaixo e cole no seu banco:* 👇"
     )
+    await send_message(phone, response_intro)
+
+    # Mensagem separada só com o código
+    await send_message(phone, pix_qr['payload'])
     
-    await send_message(phone, response)
-    return response
+    # Salva no banco para métricas
+    try:
+        # Busca ID do atendimento
+        row = await db.fetch_one(
+            "SELECT id FROM atendimentos WHERE phone = $1 AND status = 'bot' ORDER BY created_at DESC LIMIT 1",
+            phone
+        )
+        if row:
+            atendimento_id = row["id"]
+            # Insere pagamento pendente
+            await db.execute("""
+                INSERT INTO pagamentos (atendimento_id, external_id, valor_centavos, pix_copia_cola, status)
+                VALUES ($1, $2, $3, $4, 'pending')
+            """, atendimento_id, charge["id"], int(charge["value"] * 100), pix_qr['payload'])
+            print(f"✅ Pagamento Asaas salvo no banco: {charge['id']}")
+    except Exception as e:
+        print(f"❌ Erro ao salvar pagamento no banco: {e}")
+
+    await send_message(phone, "⏳ Assim que eu confirmar o pagamento, te mostro o menu de serviços!")
+    return response_intro
 
 
 async def handle_service_menu(phone: str, message: str, session: dict) -> str:

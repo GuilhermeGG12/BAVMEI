@@ -163,6 +163,17 @@ async def handle_asaas_webhook(request: Request):
     # 3. Notifica usuário no WhatsApp
     await send_message(phone, response_msg)
     
-    # 4. Registra evento financeiro na auditoria (opcional - futuro)
+    # 4. Registra evento financeiro no banco (para dashboard)
+    payment_id = payment.get("id")
+    if payment_id:
+        try:
+            await db.execute("""
+                UPDATE pagamentos 
+                SET status = 'approved', paid_at = NOW()
+                WHERE external_id = $1
+            """, payment_id)
+            print(f"✅ Pagamento {payment_id} marcado como aprovado no banco.")
+        except Exception as e:
+            print(f"❌ Erro ao atualizar pagamento no banco: {e}")
     
     return {"status": "received", "processed": True}

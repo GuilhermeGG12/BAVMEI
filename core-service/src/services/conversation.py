@@ -643,9 +643,6 @@ async def handle_generating_das(phone: str, message: str, session: dict) -> str:
 
 async def handle_transferred(phone: str, message: str, session: dict) -> str:
     """Usuário transferido para consultor humano"""
-    response = (
-        "👨‍💼 Você está em atendimento com um consultor.\n"
-        "Aguarde a resposta dele."
-    )
-    await send_message(phone, response)
-    return response
+    # Não responde nada automaticamente, para deixar a conversa fluir com o humano.
+    # A mensagem já foi salva no banco pelo process_message.
+    return None

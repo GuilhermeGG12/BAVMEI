@@ -199,9 +199,8 @@ async function handleIncomingMessage(msg) {
         });
 
         if (state === 'TRANSFERRED') {
-            // Em transbordo: não processa mais via bot
-            logger.info({ phone }, 'Mensagem de atendimento em transbordo');
-            return;
+            // Em transbordo: apenas loga, mas DEIXA passar para o webhook salvar no banco
+            logger.info({ phone }, 'Mensagem de atendimento em transbordo (persistindo...)');
         }
 
         // Processamento normal: envia pro Core Service

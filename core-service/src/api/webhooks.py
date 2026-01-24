@@ -47,6 +47,7 @@ async def whatsapp_webhook(msg: WhatsAppMessage):
             media_type=msg.mediaType,
             media_url=msg.mediaUrl
         )
+        print(f"📨 [WEBHOOK] Mensagem processada para {msg.phone}. Resposta: {response[:50] if response else 'None'}")
         return {"success": True, "response": response}
     
     except Exception as e:

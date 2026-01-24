@@ -40,6 +40,12 @@ async def run_migrations():
             ALTER TABLE atendimentos 
             ADD COLUMN IF NOT EXISTS unread_count INTEGER DEFAULT 0;
         """)
+        
+        # Adiciona coluna updated_at se não existir
+        await conn.execute("""
+            ALTER TABLE atendimentos 
+            ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+        """)
     print("✅ Migrações concluídas")
 
 

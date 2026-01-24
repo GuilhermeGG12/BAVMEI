@@ -613,7 +613,7 @@ export default function ChatPage() {
                                                         src={resolveMediaUrl(m.media_url)}
                                                         alt="Imagem enviada"
                                                         className="max-w-full rounded-lg mb-2 cursor-pointer hover:opacity-90 transition-opacity"
-                                                        onClick={() => window.open(resolveMediaUrl(m.media_url), '_blank')}
+                                                        onClick={() => window.open(resolveMediaUrl(m.media_url!), '_blank')}
                                                     />
                                                 )}
                                                 {m.media_type === 'document' && m.media_url && (

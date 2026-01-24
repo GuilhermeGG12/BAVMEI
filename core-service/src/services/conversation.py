@@ -291,17 +291,17 @@ async def handle_waiting_cnpj(phone: str, message: str, session: dict) -> str:
         # É MEI - segue fluxo normal
         await cache.set_state(phone, State.WAITING_PAYMENT)
         
-            from src.config import settings
-            valor_reais = settings.atendimento_valor / 100
-            
-            response = (
-                f"✅ *{razao_social}*\n"
-                f"📍 {dados.get('municipio', '')}/{dados.get('uf', '')}\n"
-                f"📊 Situação: {situacao}\n\n"
-                f"✅ Confirmei que você é *optante do Simples Nacional (MEI)*\n\n"
-                f"💳 Para continuar, precisamos de um pagamento de *R$ {valor_reais:.2f}*.\n"
-                f"Deseja prosseguir? (Sim/Não)"
-            )
+        from src.config import settings
+        valor_reais = settings.atendimento_valor / 100
+        
+        response = (
+            f"✅ *{razao_social}*\n"
+            f"📍 {dados.get('municipio', '')}/{dados.get('uf', '')}\n"
+            f"📊 Situação: {situacao}\n\n"
+            f"✅ Confirmei que você é *optante do Simples Nacional (MEI)*\n\n"
+            f"💳 Para continuar, precisamos de um pagamento de *R$ {valor_reais:.2f}*.\n"
+            f"Deseja prosseguir? (Sim/Não)"
+        )
     else:
         # NÃO é MEI - oferece consultor
         await cache.set_state(phone, State.OFFER_HUMAN)

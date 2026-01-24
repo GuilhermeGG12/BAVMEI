@@ -92,7 +92,8 @@ async def handle_asaas_webhook(request: Request):
     # Em produção, exigimos o token correto se ele estiver configurado como a API KEY
     # (Recomendado: Usar uma variável específica para ASAAS_WEBHOOK_TOKEN)
     if settings.ASAAS_ENVIRONMENT == "production":
-        if not access_token or access_token != settings.ASAAS_API_KEY.get_secret_value():
+        expected_token = settings.ASAAS_WEBHOOK_ACCESS_TOKEN.get_secret_value()
+        if not access_token or access_token != expected_token:
             print(f"❌ Webhook Asaas recusado: Token inválido")
             raise HTTPException(status_code=401, detail="Invalid access token")
 

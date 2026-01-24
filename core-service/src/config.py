@@ -37,6 +37,7 @@ class Settings(BaseSettings):
 
     # Asaas
     ASAAS_API_KEY: SecretStr = SecretStr("")
+    ASAAS_WEBHOOK_ACCESS_TOKEN: SecretStr = SecretStr("")
     ASAAS_ENVIRONMENT: str = "sandbox"  # sandbox, production
     
     # Valor do atendimento em centavos

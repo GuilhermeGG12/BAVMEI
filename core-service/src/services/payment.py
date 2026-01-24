@@ -36,7 +36,7 @@ def get_payment_mode() -> PaymentMode:
             pass
     
     # Fallback: se não tem token, usa fake
-    if not settings.mercadopago_access_token:
+    if not settings.mercadopago_access_token or not settings.mercadopago_access_token.get_secret_value():
         return PaymentMode.FAKE
     
     return PaymentMode.SANDBOX
@@ -101,7 +101,7 @@ async def _create_mercadopago_payment(phone: str, cnpj: str, mode: PaymentMode) 
             response = await client.post(
                 "https://api.mercadopago.com/v1/payments",
                 headers={
-                    "Authorization": f"Bearer {settings.mercadopago_access_token}",
+                    "Authorization": f"Bearer {settings.mercadopago_access_token.get_secret_value()}",
                     "Content-Type": "application/json",
                     "X-Idempotency-Key": f"{phone}-{cnpj}"
                 },

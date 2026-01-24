@@ -5,7 +5,7 @@ from datetime import datetime
 
 class AsaasService:
     def __init__(self):
-        self.api_key = settings.ASAAS_API_KEY
+        self.api_key = settings.ASAAS_API_KEY.get_secret_value()
         self.base_url = "https://api.asaas.com/v3" if settings.ASAAS_ENVIRONMENT == "production" else "https://sandbox.asaas.com/api/v3"
         self.headers = {
             "access_token": self.api_key,

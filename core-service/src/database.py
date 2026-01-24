@@ -20,7 +20,7 @@ async def init_db():
         port=settings.postgres_port,
         database=settings.postgres_db,
         user=settings.postgres_user,
-        password=settings.postgres_password,
+        password=settings.postgres_password.get_secret_value(),
         min_size=2,
         max_size=10
     )

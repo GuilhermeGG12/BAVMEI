@@ -357,7 +357,7 @@ async def handle_offer_human(phone: str, message: str, session: dict) -> str:
     # 2. Gera Cobrança Pix
     charge = await asaas.create_pix_charge(
         customer_id=customer["id"],
-        value=float(settings.ATENDIMENTO_VALOR) / 100, # Centavos para Reais
+        value=float(settings.atendimento_valor) / 100, # Centavos para Reais
         description="Consultoria MEI",
         external_ref=phone
     )
@@ -430,7 +430,7 @@ async def handle_waiting_payment(phone: str, message: str, session: dict) -> str
     # 2. Gera Cobrança Pix
     charge = await asaas.create_pix_charge(
         customer_id=customer["id"],
-        value=float(settings.ATENDIMENTO_VALOR) / 100, # Centavos para Reais
+        value=float(settings.atendimento_valor) / 100, # Centavos para Reais
         description="Atendimento MEI",
         external_ref=phone
     )

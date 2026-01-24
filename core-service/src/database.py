@@ -26,6 +26,21 @@ async def init_db():
     )
     
     print(f"✅ Conectado ao PostgreSQL: {settings.postgres_host}")
+    
+    # Auto-migration
+    await run_migrations()
+
+
+async def run_migrations():
+    """Executa migrações automáticas"""
+    print("🔄 Verificando migrações...")
+    async with _pool.acquire() as conn:
+        # Adiciona coluna unread_count se não existir
+        await conn.execute("""
+            ALTER TABLE atendimentos 
+            ADD COLUMN IF NOT EXISTS unread_count INTEGER DEFAULT 0;
+        """)
+    print("✅ Migrações concluídas")
 
 
 async def close_db():

@@ -46,7 +46,7 @@ export function Sidebar() {
         const fetchMetrics = () => {
             fetch('/api/metrics/today')
                 .then(res => res.json())
-                .then(data => setAguardando(data.aguardando))
+                .then(data => setAguardando(data.total_unread))
                 .catch(err => console.error('Erro ao buscar métricas:', err));
         };
 

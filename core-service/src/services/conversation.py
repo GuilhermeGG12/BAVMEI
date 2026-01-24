@@ -105,11 +105,16 @@ async def process_message(
         atendimento_id = row["id"]
         status_atual = row["status"]
         print(f"📝 [DB] Salvando mensagem para {phone} (ID: {atendimento_id}, Status: {status_atual})")
-        await db.execute(
-            "INSERT INTO mensagens (atendimento_id, sender, content, media_type, media_url) "
-            "VALUES ($1, 'user', $2, $3, $4)",
-            atendimento_id, message, media_type, media_url
-        )
+        # Salva mensagem e incrementa contador de não lidas
+        await db.execute("""
+            WITH msg_insert AS (
+                INSERT INTO mensagens (atendimento_id, sender, content, media_type, media_url) 
+                VALUES ($1, 'user', $2, $3, $4)
+            )
+            UPDATE atendimentos 
+            SET unread_count = COALESCE(unread_count, 0) + 1, updated_at = NOW()
+            WHERE id = $1
+        """, atendimento_id, message, media_type, media_url)
     else:
         print(f"❌ [DB] ERRO: Atendimento não encontrado para {phone} ao salvar mensagem!")
     

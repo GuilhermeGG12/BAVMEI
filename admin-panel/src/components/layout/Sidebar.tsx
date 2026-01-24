@@ -17,6 +17,7 @@ import {
     History,
     Shield
 } from 'lucide-react';
+import { config } from '@/lib/config';
 
 // Menu principal
 const mainMenuItems = [
@@ -52,9 +53,7 @@ export function Sidebar() {
         fetchMetrics();
 
         // Socket.IO para atualizar contador em tempo real
-        const socketUrl = typeof window !== 'undefined'
-            ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
-            : 'http://localhost:3006';
+        const socketUrl = config.getSocketUrl();
 
         const socket = io(socketUrl);
         socketRef.current = socket;

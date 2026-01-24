@@ -17,9 +17,8 @@ export function getSocketUrl(): string {
             return 'http://localhost:3006';
         }
 
-        // Production: use same host with WebSocket protocol
-        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        return `${protocol}//${window.location.hostname}:3006`;
+        // Production: use same host (Nginx handles proxying /socket.io)
+        return window.location.origin;
     }
 
     // Fallback for SSR

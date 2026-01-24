@@ -16,12 +16,13 @@ async def init_redis():
     global _redis
     
     # Suporte a senha opcional para produção
-    redis_password = getattr(settings, 'redis_password', None) or None
-    
+    redis_password = getattr(settings, 'redis_password', None)
+    password_str = redis_password.get_secret_value() if redis_password else None
+
     _redis = redis.Redis(
         host=settings.redis_host,
         port=settings.redis_port,
-        password=redis_password if redis_password else None,
+        password=password_str if password_str else None,
         decode_responses=True
     )
     

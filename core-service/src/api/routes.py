@@ -11,7 +11,9 @@ from src import database as db
 from src import redis_client as cache
 from src.config import settings
 from src.limiter import limiter
+from src.limiter import limiter
 from fastapi import Request
+from src.api import webhooks
 
 router = APIRouter()
 
@@ -907,3 +909,7 @@ async def admin_login(request: Request, login_data: LoginRequest):
         "role": user["role"] or "consultor"
     }
 
+# =========================================
+# WEBHOOKS ROUTER
+# =========================================
+router.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])

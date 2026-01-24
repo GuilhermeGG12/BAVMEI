@@ -84,6 +84,7 @@ services:
       - WHATSAPP_SERVICE_URL=http://whatsapp-service:3006
       - ASAAS_API_KEY=${ASAAS_API_KEY}
       - ASAAS_ENVIRONMENT=production
+      - ATENDIMENTO_VALOR=${ATENDIMENTO_VALOR}
     volumes:
       - core_logs:/app/logs
     depends_on:

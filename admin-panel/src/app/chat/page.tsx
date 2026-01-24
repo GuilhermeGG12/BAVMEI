@@ -164,9 +164,18 @@ export default function ChatPage() {
         });
     }, []);
 
-    // 3. Buscar Mensagens ao selecionar
+    // 3. Buscar Mensagens ao selecionar + Limpar contador
     useEffect(() => {
         if (!selectedAtendimento) return;
+
+        // Limpa contador de não lidas localmente
+        if (selectedAtendimento.unread && selectedAtendimento.unread > 0) {
+            setAtendimentos(prev => prev.map(at =>
+                at.id === selectedAtendimento.id ? { ...at, unread: 0 } : at
+            ));
+            // Atualiza o objeto selecionado também para não mostrar unread
+            setSelectedAtendimento(prev => prev ? { ...prev, unread: 0 } : null);
+        }
 
         const fetchMessages = async () => {
             setIsLoading(true);
@@ -182,7 +191,7 @@ export default function ChatPage() {
         };
 
         fetchMessages();
-    }, [selectedAtendimento]);
+    }, [selectedAtendimento?.id]); // Dependência apenas do ID para evitar loop
 
     // Scroll para o fim
     useEffect(() => {
@@ -205,7 +214,7 @@ export default function ChatPage() {
                 body: JSON.stringify({
                     phone: selectedAtendimento.phone,
                     message: text,
-                    consultor_id: 'admin-1' // Mock por enquanto
+                    consultor_id: session?.user?.id
                 })
             });
             // O Socket.IO 'message_sent' vai atualizar o chat para nós e outros
@@ -223,13 +232,15 @@ export default function ChatPage() {
                 method: 'POST'
             });
 
-            // Atualiza estado local
-            setSelectedAtendimento({ ...selectedAtendimento, status: 'human' });
+            const updatedAtendimento = { ...selectedAtendimento, status: 'human', consultor_id: consultorId } as Atendimento;
 
-            // Atualiza também a lista para refletir mudança
+            // Atualiza estado local do selecionado
+            setSelectedAtendimento(updatedAtendimento);
+
+            // Atualiza também a lista para refletir mudança (incluindo consultor_id para filtros)
             setAtendimentos(prev => prev.map(at =>
                 at.id === selectedAtendimento.id
-                    ? { ...at, status: 'human' }
+                    ? updatedAtendimento
                     : at
             ));
 

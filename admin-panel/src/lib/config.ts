@@ -32,11 +32,13 @@ export function getWhatsAppHttpUrl(): string {
     }
 
     if (typeof window !== 'undefined') {
+        // Development: use localhost
         if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
             return 'http://localhost:3006';
         }
 
-        return `${window.location.protocol}//${window.location.hostname}:3006`;
+        // Production: use same host (Nginx handles proxying /whatsapp)
+        return `${window.location.origin}/whatsapp`;
     }
 
     return 'http://localhost:3006';

@@ -25,7 +25,7 @@ interface Atendimento {
     status: 'bot' | 'waiting' | 'human' | 'resolved';
     consultor_id?: string;
     created_at: string;
-    unread?: number;
+    unread_count?: number;
 }
 
 export default function ChatPage() {
@@ -95,7 +95,7 @@ export default function ChatPage() {
                 // Atualiza conversa existente
                 return prev.map(at => {
                     if (at.phone === data.phone) {
-                        return { ...at, lastMsg: data.content, unread: (at.unread || 0) + 1 };
+                        return { ...at, lastMsg: data.content, unread_count: (at.unread_count || 0) + 1 };
                     }
                     return at;
                 });
@@ -164,17 +164,16 @@ export default function ChatPage() {
         });
     }, []);
 
-    // 3. Buscar Mensagens ao selecionar + Limpar contador
     useEffect(() => {
         if (!selectedAtendimento) return;
 
         // Limpa contador de não lidas localmente
-        if (selectedAtendimento.unread && selectedAtendimento.unread > 0) {
+        if (selectedAtendimento.unread_count && selectedAtendimento.unread_count > 0) {
             setAtendimentos(prev => prev.map(at =>
-                at.id === selectedAtendimento.id ? { ...at, unread: 0 } : at
+                at.id === selectedAtendimento.id ? { ...at, unread_count: 0 } : at
             ));
             // Atualiza o objeto selecionado também para não mostrar unread
-            setSelectedAtendimento(prev => prev ? { ...prev, unread: 0 } : null);
+            setSelectedAtendimento(prev => prev ? { ...prev, unread_count: 0 } : null);
         }
 
         const fetchMessages = async () => {
@@ -504,9 +503,9 @@ export default function ChatPage() {
                                             {at.status}
                                         </span>
 
-                                        {at.unread ? (
+                                        {at.unread_count && at.unread_count > 0 ? (
                                             <span className="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full min-w-[20px] text-center font-bold shadow-md">
-                                                {at.unread}
+                                                {at.unread_count}
                                             </span>
                                         ) : null}
                                     </div>

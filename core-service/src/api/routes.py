@@ -765,8 +765,11 @@ async def get_today_metrics():
     faturamento_mes = row['total'] if row else 0
     
     # Total de mensagens não lidas (para notificação global)
-    # Soma de unread_count de todos os atendimentos
-    row = await db.fetch_one("SELECT SUM(unread_count) as total FROM atendimentos")
+    # Soma de unread_count apenas de atendimentos que precisam de atenção humana
+    row = await db.fetch_one("""
+        SELECT SUM(unread_count) as total FROM atendimentos 
+        WHERE status IN ('human', 'waiting')
+    """)
     total_unread = row['total'] if row and row['total'] else 0
 
     return {

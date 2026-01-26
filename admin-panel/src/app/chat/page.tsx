@@ -84,15 +84,21 @@ export default function ChatPage() {
 
             // Verifica se a conversa já existe na lista
             setAtendimentos(prev => {
-                const exists = prev.some(at => at.phone === data.phone);
+                const existingAt = prev.find(at => at.phone === data.phone);
 
-                if (!exists) {
+                if (!existingAt) {
                     // Nova conversa: refetch da lista para obter dados completos
                     fetchAtendimentos();
                     return prev;
                 }
 
-                // Atualiza conversa existente
+                // Se o chat está em status 'bot' ou 'waiting', status pode mudar (transbordo)
+                // Força refetch para capturar mudanças de estado
+                if (existingAt.status === 'bot' || existingAt.status === 'waiting') {
+                    fetchAtendimentos();
+                }
+
+                // Atualiza conversa existente (para mostrar badge imediato)
                 return prev.map(at => {
                     if (at.phone === data.phone) {
                         return { ...at, lastMsg: data.content, unread_count: (at.unread_count || 0) + 1 };
@@ -352,7 +358,13 @@ export default function ChatPage() {
     // Filtrar atendimentos por fila e status
     const atendimentosFiltrados = atendimentos
         .filter(at => {
-            // Filtro de fila
+            // Se um filtro de status específico foi selecionado, prioriza ele
+            // Isso permite ver chats de 'bot' mesmo sem estar em "Todos"
+            if (statusFilter) {
+                return at.status === statusFilter;
+            }
+
+            // Filtro de fila (quando não há statusFilter)
             if (queueFilter === 'meus' || (!isAdmin && queueFilter === 'todos')) {
                 return at.consultor_id === currentUserId;
             } else if (queueFilter === 'fila') {
@@ -361,7 +373,6 @@ export default function ChatPage() {
             // 'todos' mostra tudo (só admin deveria ver)
             return true;
         })
-        .filter(at => statusFilter ? at.status === statusFilter : true)
         .filter(at =>
             !searchQuery ||
             at.phone.includes(searchQuery) ||

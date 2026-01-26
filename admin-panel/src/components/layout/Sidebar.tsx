@@ -80,7 +80,8 @@ export function Sidebar() {
 
     const renderMenuItem = (item: typeof mainMenuItems[0]) => {
         const isActive = pathname === item.href;
-        const showBadge = item.hasNotification && aguardando > 0;
+        // Esconde badge se já está na página de atendimentos (redundante)
+        const showBadge = item.hasNotification && aguardando > 0 && pathname !== '/chat';
 
         return (
             <Link

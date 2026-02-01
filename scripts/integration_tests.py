@@ -57,8 +57,8 @@ class IntegrationTestRunner:
             json={
                 "phone": phone,
                 "message": message,
-                "media_type": media_type,
-                "timestamp": "2024-01-01T00:00:00Z"
+                "mediaType": media_type,
+                "timestamp": 1234567890  # Unix timestamp (int)
             }
         )
 

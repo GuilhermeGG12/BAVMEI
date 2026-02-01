@@ -142,7 +142,7 @@ class TestRunner:
     async def test_payment_mode(self):
         """Testa endpoint de modo de pagamento"""
         try:
-            resp = await self.client.get(f"{self.core_url}/api/payment-mode")
+            resp = await self.client.get(f"{self.core_url}/api/dev/payment-mode")
             if resp.status_code == 200:
                 data = resp.json()
                 self.add_result("GET /payment-mode", True, f"OK - Modo: {data.get('mode', 'unknown')}")
@@ -170,7 +170,7 @@ class TestRunner:
                 json={
                     "phone": test_phone,
                     "message": "SMOKE_TEST_PING",
-                    "timestamp": "2024-01-01T00:00:00Z"
+                    "timestamp": 1234567890  # Unix timestamp (int)
                 }
             )
             

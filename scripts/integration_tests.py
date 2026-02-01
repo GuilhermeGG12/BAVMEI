@@ -53,7 +53,7 @@ class IntegrationTestRunner:
     async def send_webhook_message(self, phone: str, message: str, media_type: str = None):
         """Simula mensagem via webhook (bypassa WhatsApp real)"""
         return await self.client.post(
-            f"{self.base_url}/webhooks/whatsapp",
+            f"{self.base_url}/api/webhook/whatsapp",
             json={
                 "phone": phone,
                 "message": message,
@@ -138,7 +138,7 @@ class IntegrationTestRunner:
         try:
             # Simula pagamento aprovado
             payment_resp = await self.client.post(
-                f"{self.base_url}/dev/simulate-payment",
+                f"{self.base_url}/api/dev/simulate-payment",
                 params={"phone": phone}
             )
             
@@ -178,7 +178,7 @@ class IntegrationTestRunner:
             await self.send_webhook_message(phone, "Oi")
             
             # Verifica se foi criado
-            resp = await self.client.get(f"{self.base_url}/atendimentos")
+            resp = await self.client.get(f"{self.base_url}/api/atendimentos")
             if resp.status_code == 200:
                 data = resp.json()
                 found = any(a.get("phone") == phone for a in data)
@@ -197,7 +197,7 @@ class IntegrationTestRunner:
             phone = "5500000000007"
             
             resp = await self.client.post(
-                f"{self.base_url}/dev/simulate-payment",
+                f"{self.base_url}/api/dev/simulate-payment",
                 params={"phone": phone}
             )
             
@@ -219,11 +219,11 @@ class IntegrationTestRunner:
         try:
             # Limpa atendimentos de teste (números fake 55000...)
             for phone in self.test_phones.values():
-                await self.client.delete(f"{self.base_url}/admin/lgpd/{phone}")
+                await self.client.delete(f"{self.base_url}/api/admin/lgpd/{phone}")
             
             # Limpa outros números de teste
             for i in range(4, 8):
-                await self.client.delete(f"{self.base_url}/admin/lgpd/550000000000{i}")
+                await self.client.delete(f"{self.base_url}/api/admin/lgpd/550000000000{i}")
             
             print("🧹 Dados de teste limpos")
         except:

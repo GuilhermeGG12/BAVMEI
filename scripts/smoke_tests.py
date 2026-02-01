@@ -113,7 +113,7 @@ class TestRunner:
     async def test_list_atendimentos(self):
         """Testa listagem de atendimentos"""
         try:
-            resp = await self.client.get(f"{self.core_url}/atendimentos")
+            resp = await self.client.get(f"{self.core_url}/api/atendimentos")
             if resp.status_code == 200:
                 data = resp.json()
                 count = len(data) if isinstance(data, list) else "?"
@@ -126,7 +126,7 @@ class TestRunner:
     async def test_metrics(self):
         """Testa endpoint de métricas"""
         try:
-            resp = await self.client.get(f"{self.core_url}/metrics/today")
+            resp = await self.client.get(f"{self.core_url}/api/metrics/today")
             if resp.status_code == 200:
                 data = resp.json()
                 self.add_result(
@@ -142,7 +142,7 @@ class TestRunner:
     async def test_payment_mode(self):
         """Testa endpoint de modo de pagamento"""
         try:
-            resp = await self.client.get(f"{self.core_url}/payment-mode")
+            resp = await self.client.get(f"{self.core_url}/api/payment-mode")
             if resp.status_code == 200:
                 data = resp.json()
                 self.add_result("GET /payment-mode", True, f"OK - Modo: {data.get('mode', 'unknown')}")
@@ -166,7 +166,7 @@ class TestRunner:
             
             # 1. Testa se o webhook aceita a estrutura correta
             resp = await self.client.post(
-                f"{self.core_url}/webhooks/whatsapp",
+                f"{self.core_url}/api/webhook/whatsapp",
                 json={
                     "phone": test_phone,
                     "message": "SMOKE_TEST_PING",

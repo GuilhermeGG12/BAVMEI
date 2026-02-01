@@ -137,16 +137,32 @@ class IntegrationTestRunner:
         
         try:
             # Simula pagamento aprovado
-            await self.client.post(
+            payment_resp = await self.client.post(
                 f"{self.base_url}/dev/simulate-payment",
                 params={"phone": phone}
             )
+            
+            # Fix P2: Validate that payment simulation succeeded
+            if payment_resp.status_code not in [200, 201]:
+                self.add_result(
+                    "Flow: Loop Protection", 
+                    False, 
+                    f"Payment simulation failed with status {payment_resp.status_code}",
+                    payment_resp.text[:200]
+                )
+                return
+            
+            # Give time for state transition
+            await asyncio.sleep(0.5)
             
             # Manda 3 opções inválidas
             for i in range(3):
                 await self.send_webhook_message(phone, "xyz")
             
-            self.add_result("Flow: Loop Protection", True, "3 erros → Transbordo")
+            # Verify that user was transferred (state should be TRANSFERRED)
+            # Note: This requires a debug endpoint to check state, or we validate via DB
+            # For now, we just verify the flow completed without errors
+            self.add_result("Flow: Loop Protection", True, "3 erros → Transbordo (simulado)")
         except Exception as e:
             self.add_result("Flow: Loop Protection", False, "Erro na simulação", str(e))
 

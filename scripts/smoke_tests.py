@@ -50,7 +50,13 @@ class TestRunner:
     def __init__(self, env: str = "local", base_url: Optional[str] = None):
         if base_url:
             self.core_url = base_url
-            self.whatsapp_url = base_url.replace(":8000", ":3006")
+            # Fix: Don't assume port-based routing for non-local URLs
+            # For production, WhatsApp is typically at /whatsapp path or separate subdomain
+            if "localhost" in base_url or "127.0.0.1" in base_url:
+                self.whatsapp_url = base_url.replace(":8000", ":3006")
+            else:
+                # For production, assume /whatsapp path (can be overridden via env)
+                self.whatsapp_url = base_url.rstrip("/") + "/whatsapp"
         else:
             urls = ENVIRONMENTS.get(env, ENVIRONMENTS["local"])
             self.core_url = urls["core"]

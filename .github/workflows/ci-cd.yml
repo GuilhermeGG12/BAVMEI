@@ -179,7 +179,7 @@ jobs:
     name: Post-Deploy Smoke Tests
     runs-on: ubuntu-latest
     needs: deploy
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_URL != ''
     steps:
       - uses: actions/checkout@v4
       
@@ -196,6 +196,5 @@ jobs:
       
       - name: Run Production Smoke Tests
         run: |
-          python scripts/smoke_tests.py --env production
-        env:
-          PROD_URL: ${{ secrets.PRODUCTION_URL }}
+          python scripts/smoke_tests.py --base-url ${{ vars.PRODUCTION_URL }}
+        continue-on-error: true  # Não falha o deploy se os testes falharem

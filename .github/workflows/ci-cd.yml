@@ -28,7 +28,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           cd core-service
-          pip install -r requirements.txt
+          pip install -e .
           pip install ruff mypy
       
       - name: Run Ruff (Python Linter)
@@ -121,7 +121,7 @@ jobs:
       - name: Install dependencies
         run: |
           cd core-service
-          pip install -r requirements.txt
+          pip install -e .
           pip install httpx pytest pytest-asyncio
       
       - name: Initialize Database

@@ -257,12 +257,16 @@ async def handle_payment_approved(phone: str):
     
     from src.services.conversation import State, MENU_SERVICOS
     
+    # --- MEIZUUM FLOW: ENTREGA NF ---
+    link_nf = "https://meizuum.com.br/nfs-e/fake-123.pdf"  # TODO: Integrar emissão real (Fase 15)
+    
     if eh_mei:
         # MEI → Menu de Serviços
         await cache.set_state(phone, State.SERVICE_MENU)
         
         response = (
-            "✅ *Pagamento confirmado!*\n\n"
+            "✅ *Pagamento Confirmado!* 💰\n\n"
+            f"🧾 Aqui está sua Nota Fiscal de Serviço (NFS-e):\n{link_nf}\n\n"
             "Agora você tem acesso aos nossos serviços.\n\n"
             + MENU_SERVICOS
         )
@@ -277,9 +281,9 @@ async def handle_payment_approved(phone: str):
         """, phone)
         
         response = (
-            "✅ *Pagamento confirmado!*\n\n"
-            "👨‍💼 Um consultor entrará em contato em breve.\n"
-            "Aguarde a resposta no chat."
+            "✅ *Pagamento Confirmado!* 💰\n\n"
+            f"🧾 Aqui está sua Nota Fiscal de Serviço (NFS-e):\n{link_nf}\n\n"
+            "👨‍💼 Prontinho! Já avisei o consultor e ele vai te chamar agora mesmo."
         )
     
     await send_message(phone, response)

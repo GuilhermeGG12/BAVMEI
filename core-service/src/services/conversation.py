@@ -92,6 +92,12 @@ async def process_message(
     
     print(f"📨 [{phone}] Estado: {state} | Msg: {message[:50]}...")
     
+    # --- DEEP SCENARIO: PROTEÇÃO ÁUDIO ---
+    if media_type in ["audio", "ptt"] and state not in [State.TRANSFERRED, State.RESOLVED]:
+        response = "🔇 Desculpe, ainda não consigo ouvir áudios. Poderia escrever sua dúvida?"
+        await send_message(phone, response)
+        return response
+    
     # Se não tem estado, é uma nova conversa
     if not state:
         await handle_initial(phone, message)
@@ -235,12 +241,12 @@ async def handle_initial(phone: str, message: str, session: dict = None) -> str:
     await cache.set_state(phone, State.WAITING_CNPJ)
     
     response = (
-        "👋 *Olá! Sou o assistente do Balcão MEI.*\n\n"
-        "Aqui você pode:\n"
-        "✅ Emitir seu boleto DAS\n"
-        "✅ Resolver pendências do Simples Nacional\n"
-        "✅ Falar com um contador especializado\n\n"
-        "📝 Para começar, me informe seu *CNPJ* (apenas números):"
+        "👋 *Olá! Sou o assistente virtual do Balcão de Atendimento Virtual ao MEI.*\n\n"
+        "Comigo você resolve tudo do seu MEI sem burocracia:\n"
+        "✅ Emitir DAS (Boleto)\n"
+        "✅ Declaração Anual\n"
+        "✅ Regularizar Pendências\n\n"
+        "📝 Para começar, digite seu *CNPJ* (somente números):"
     )
     
     await send_message(phone, response)
@@ -448,6 +454,19 @@ async def handle_waiting_payment(phone: str, message: str, session: dict) -> str
     """MEI confirmando pagamento"""
     
     msg_lower = message.lower().strip()
+    
+    # --- DEEP SCENARIO: HESITAÇÃO / PROVA SOCIAL ---
+    hesitacao_keywords = ["seguro", "golpe", "caro", "dinheiro", "confiável", "confiavel", "medo", "fraude"]
+    if any(word in msg_lower for word in hesitacao_keywords):
+        response = (
+            "Pode ficar tranquilo! 🛡️\n\n"
+            "Somos o *Balcão de Atendimento Virtual ao MEI* da Meizuum, especializados em regularizar MEIs.\n"
+            "O valor é simbólico apenas para cobrir custos do sistema e garantir que você tenha suporte real.\n\n"
+            "Podemos prosseguir? Digite *SIM*."
+        )
+        await send_message(phone, response)
+        return response
+    
     afirmativo = any(word in msg_lower for word in ["sim", "ok", "quero", "pode", "gerar", "pagar"])
     
     if not afirmativo:
@@ -546,6 +565,13 @@ async def handle_service_menu(phone: str, message: str, session: dict) -> str:
     
     msg = message.strip()
     
+    # Mapeamento de linguagem natural para opções
+    msg_lower = msg.lower()
+    if "das" in msg_lower or "boleto" in msg_lower:
+        msg = "1"
+    elif "nota" in msg_lower or "fiscal" in msg_lower:
+        msg = "3"
+    
     # Opção 0 - Encerrar
     if msg == "0":
         response = "Obrigado por usar o Balcão MEI! Até a próxima 👋"
@@ -568,10 +594,20 @@ async def handle_service_menu(phone: str, message: str, session: dict) -> str:
             "6": "Outro assunto"
         }
         motivo = servicos.get(msg, "Serviço solicitado")
+        # Reseta contador de erros ao escolher opção válida
+        await cache.set_session_data(phone, {**session, "error_count": 0})
         return await transfer_to_human(phone, motivo)
     
+    # --- DEEP SCENARIO: LOOP INFINITO ---
+    # Incrementa contador de erros
+    error_count = int(session.get("error_count", 0)) + 1
+    await cache.set_session_data(phone, {**session, "error_count": error_count})
+    
+    if error_count >= 3:
+        return await transfer_to_human(phone, "Transbordo automático (Loop - 3 erros consecutivos)")
+    
     # Opção inválida
-    response = "❌ Opção inválida. " + MENU_SERVICOS
+    response = "❌ Opção inválida. Digite apenas o número (ex: 1).\n" + MENU_SERVICOS
     await send_message(phone, response)
     return response
 

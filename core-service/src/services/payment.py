@@ -316,9 +316,9 @@ async def handle_asaas_payment_confirmed(payment_id: str, customer_id: str = Non
     
     phone = row["phone"]
     
-    # Atualiza status do pagamento
+    # Atualiza status do pagamento para 'approved' (conforme schema do banco)
     await db.execute("""
-        UPDATE pagamentos SET status = 'paid', paid_at = CURRENT_TIMESTAMP
+        UPDATE pagamentos SET status = 'approved', paid_at = CURRENT_TIMESTAMP
         WHERE external_id = $1
     """, payment_id)
     
@@ -328,4 +328,5 @@ async def handle_asaas_payment_confirmed(payment_id: str, customer_id: str = Non
     
     # Processa como aprovado (notifica usuário, libera menu, etc)
     await handle_payment_approved(phone)
+
 

@@ -80,23 +80,20 @@ async def payment_webhook(request: Request):
     
     return {"success": True}
 
+
 @router.post("/asaas")
 async def handle_asaas_webhook(request: Request):
     """
-    Recebe notificações de eventos do Asaas.
-    Focamos em PAYMENT_RECEIVED para confirmar pagamento.
+    Recebe notificações de eventos do Asaas (pagamentos e NFS-e).
     """
     
-    # Validação simples de token (se enviado pelo Asaas no header)
+    # Validação do token do webhook
     access_token = request.headers.get("asaas-access-token")
+    expected_token = settings.asaas_webhook_token
     
-    # Em produção, exigimos o token correto se ele estiver configurado como a API KEY
-    # (Recomendado: Usar uma variável específica para ASAAS_WEBHOOK_TOKEN)
-    if settings.ASAAS_ENVIRONMENT == "production":
-        expected_token = settings.ASAAS_WEBHOOK_ACCESS_TOKEN.get_secret_value()
-        if not access_token or access_token != expected_token:
-            print(f"❌ Webhook Asaas recusado: Token inválido")
-            raise HTTPException(status_code=401, detail="Invalid access token")
+    if expected_token and access_token != expected_token:
+        print(f"❌ Webhook Asaas recusado: Token inválido")
+        raise HTTPException(status_code=401, detail="Invalid access token")
 
     try:
         payload = await request.json()
@@ -105,6 +102,22 @@ async def handle_asaas_webhook(request: Request):
 
     event = payload.get("event")
     payment = payload.get("payment", {})
+    
+    print(f"📨 Asaas Webhook: {event}")
+    
+    # =========================================
+    # EVENTOS DE NFS-e
+    # =========================================
+    
+    if event and event.startswith("INVOICE_"):
+        invoice = payload.get("invoice", {})
+        from src.services.invoice import handle_invoice_webhook
+        await handle_invoice_webhook(event, invoice)
+        return {"status": "invoice_processed", "event": event}
+    
+    # =========================================
+    # EVENTOS DE PAGAMENTO
+    # =========================================
     
     # Ignora eventos que não sejam de recebimento
     if event != "PAYMENT_RECEIVED":
@@ -126,8 +139,7 @@ async def handle_asaas_webhook(request: Request):
     if session.get("pago", "false") == "true":
         return {"status": "already_processed"}
 
-    # Marca como pago e define que é MEI (pois só MEI paga R$ 30,00 neste fluxo por enquanto, 
-    # ou humano. Se for humano, o estado muda diferente)
+    # Marca como pago
     await cache.set_session_data(phone, {
         **session, 
         "pago": "true",
@@ -139,10 +151,6 @@ async def handle_asaas_webhook(request: Request):
     
     response_msg = ""
     
-    # Caso 1: MEI pagando Consultoria Automática/Humana
-    # Se era WAITING_PAYMENT_HUMAN -> Transfere para humano
-    # Se era WAITING_PAYMENT (Bot) -> Mostra menu ou transfere se não for automático
-    
     if state == State.WAITING_PAYMENT_HUMAN:
         # Era fluxo de consultor humano
         from src.services.conversation import transfer_to_human
@@ -153,7 +161,6 @@ async def handle_asaas_webhook(request: Request):
         )
     else:
         # Fluxo padrão (provavelmente MEI)
-        # Por enquanto, liberamos o MENU_SERVICOS
         await cache.set_state(phone, State.SERVICE_MENU)
         response_msg = (
             "✅ *Pagamento confirmado!* 💰\n\n"
@@ -174,6 +181,12 @@ async def handle_asaas_webhook(request: Request):
                 WHERE external_id = $1
             """, payment_id)
             print(f"✅ Pagamento {payment_id} marcado como aprovado no banco.")
+            
+            # 5. Emite NFS-e automaticamente (se habilitado)
+            if settings.nfse_enabled:
+                from src.services.invoice import emit_invoice_for_payment
+                await emit_invoice_for_payment(payment_id, phone)
+                
         except Exception as e:
             print(f"❌ Erro ao atualizar pagamento no banco: {e}")
     

@@ -53,7 +53,7 @@ async def whatsapp_webhook(msg: WhatsAppMessage):
 @router.post("/payment")
 async def payment_webhook(request: Request):
     """
-    Recebe notificações de pagamento (Mercado Pago)
+    Recebe notificações de pagamento (Mercado Pago - legado)
     """
     body = await request.json()
     
@@ -74,3 +74,50 @@ async def payment_webhook(request: Request):
             await handle_payment_update(payment_id)
     
     return {"success": True}
+
+
+@router.post("/asaas")
+async def asaas_webhook(request: Request):
+    """
+    Recebe webhooks do Asaas (pagamentos e NFS-e)
+    
+    Eventos de pagamento:
+    - PAYMENT_CREATED, PAYMENT_RECEIVED, PAYMENT_CONFIRMED, etc.
+    
+    Eventos de NFS-e:
+    - INVOICE_CREATED, INVOICE_AUTHORIZED, INVOICE_ERROR, etc.
+    """
+    body = await request.json()
+    
+    # TODO: Validar token do webhook (Header: asaas-access-token)
+    
+    event = body.get("event")
+    
+    print(f"📨 Asaas Webhook: {event}")
+    
+    # =========================================
+    # EVENTOS DE PAGAMENTO
+    # =========================================
+    
+    if event in ["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"]:
+        # Pagamento confirmado
+        payment = body.get("payment", {})
+        payment_id = payment.get("id")
+        customer_id = payment.get("customer")
+        
+        if payment_id:
+            from src.services.payment import handle_asaas_payment_confirmed
+            await handle_asaas_payment_confirmed(payment_id, customer_id)
+    
+    # =========================================
+    # EVENTOS DE NFS-e
+    # =========================================
+    
+    elif event and event.startswith("INVOICE_"):
+        invoice = body.get("invoice", {})
+        
+        from src.services.invoice import handle_invoice_webhook
+        await handle_invoice_webhook(event, invoice)
+    
+    return {"success": True}
+

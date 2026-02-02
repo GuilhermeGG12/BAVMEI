@@ -40,6 +40,17 @@ class Settings(BaseSettings):
     ASAAS_WEBHOOK_ACCESS_TOKEN: SecretStr = SecretStr("")
     ASAAS_ENVIRONMENT: str = "sandbox"  # sandbox, production
     
+    # Asaas
+    asaas_api_key: str = ""
+    asaas_environment: str = "sandbox"  # sandbox ou production
+    asaas_webhook_token: str = ""  # Para validar webhooks
+    
+    # NFS-e (Nota Fiscal de Serviço)
+    nfse_enabled: bool = False  # Liga/desliga emissão automática
+    nfse_service_description: str = "Consultoria MEI - Regularização e Emissão de Documentos"
+    nfse_municipal_service_id: str = ""  # Obter via GET /v3/municipalServices
+    nfse_iss_rate: float = 2.0  # Taxa ISS em % (varia por município)
+    
     # Valor do atendimento em centavos
     atendimento_valor: int = 3000  # R$ 30,00
     

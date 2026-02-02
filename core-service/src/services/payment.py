@@ -287,3 +287,46 @@ async def handle_payment_approved(phone: str):
         )
     
     await send_message(phone, response)
+
+
+async def handle_asaas_payment_confirmed(payment_id: str, customer_id: str = None):
+    """
+    Processa pagamento confirmado via webhook do Asaas.
+    
+    1. Busca dados do pagamento
+    2. Atualiza status no banco
+    3. Emite NFS-e (se habilitado)
+    4. Notifica usuário via WhatsApp
+    """
+    
+    logger.info(f"💰 Pagamento Asaas confirmado: {payment_id}")
+    
+    # Busca telefone do cliente pelo payment_id
+    # Primeiro tenta no banco local
+    row = await db.fetch_one("""
+        SELECT a.phone, a.id as atendimento_id
+        FROM atendimentos a
+        JOIN pagamentos p ON a.id = p.atendimento_id
+        WHERE p.external_id = $1
+    """, payment_id)
+    
+    if not row:
+        logger.warning(f"⚠️ Pagamento {payment_id} não encontrado no banco local")
+        return
+    
+    phone = row["phone"]
+    
+    # Atualiza status do pagamento para 'approved' (conforme schema do banco)
+    await db.execute("""
+        UPDATE pagamentos SET status = 'approved', paid_at = CURRENT_TIMESTAMP
+        WHERE external_id = $1
+    """, payment_id)
+    
+    # Emite NFS-e automaticamente
+    from src.services.invoice import emit_invoice_for_payment
+    await emit_invoice_for_payment(payment_id, phone)
+    
+    # Processa como aprovado (notifica usuário, libera menu, etc)
+    await handle_payment_approved(phone)
+
+

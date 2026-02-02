@@ -120,6 +120,38 @@ CREATE TABLE consultas_cnpj (
 );
 
 -- =============================================
+-- TABELA: notas_fiscais (NFS-e via Asaas)
+-- =============================================
+CREATE TABLE notas_fiscais (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    asaas_invoice_id VARCHAR(50) UNIQUE NOT NULL,
+    asaas_payment_id VARCHAR(50),
+    phone VARCHAR(60) NOT NULL,
+    
+    -- Status da NFS-e
+    status VARCHAR(30) DEFAULT 'SCHEDULED' CHECK (status IN (
+        'SCHEDULED', 'SYNCHRONIZED', 'AUTHORIZED', 
+        'PROCESSING_CANCELLATION', 'CANCELED', 
+        'CANCELLATION_DENIED', 'ERROR'
+    )),
+    
+    -- Dados da nota
+    valor DECIMAL(10,2),
+    numero_nf VARCHAR(50),
+    pdf_url TEXT,
+    
+    -- Timestamps
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    authorized_at TIMESTAMP WITH TIME ZONE
+);
+
+-- Índices
+CREATE INDEX idx_notas_fiscais_phone ON notas_fiscais(phone);
+CREATE INDEX idx_notas_fiscais_status ON notas_fiscais(status);
+CREATE INDEX idx_notas_fiscais_payment ON notas_fiscais(asaas_payment_id);
+
+-- =============================================
 -- FUNÇÃO: atualizar updated_at automaticamente
 -- =============================================
 CREATE OR REPLACE FUNCTION update_updated_at()

@@ -23,7 +23,8 @@ const UPLOADS_DIR = './uploads';
 // Redis client
 const redis = new Redis({
     host: process.env.REDIS_HOST || 'localhost',
-    port: process.env.REDIS_PORT || 6379
+    port: process.env.REDIS_PORT || 6379,
+    password: process.env.REDIS_PASSWORD
 });
 
 // Socket do WhatsApp
@@ -198,9 +199,8 @@ async function handleIncomingMessage(msg) {
         });
 
         if (state === 'TRANSFERRED') {
-            // Em transbordo: não processa mais via bot
-            logger.info({ phone }, 'Mensagem de atendimento em transbordo');
-            return;
+            // Em transbordo: apenas loga, mas DEIXA passar para o webhook salvar no banco
+            logger.info({ phone }, 'Mensagem de atendimento em transbordo (persistindo...)');
         }
 
         // Processamento normal: envia pro Core Service

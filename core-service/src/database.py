@@ -20,12 +20,33 @@ async def init_db():
         port=settings.postgres_port,
         database=settings.postgres_db,
         user=settings.postgres_user,
-        password=settings.postgres_password,
+        password=settings.postgres_password.get_secret_value(),
         min_size=2,
         max_size=10
     )
     
     print(f"✅ Conectado ao PostgreSQL: {settings.postgres_host}")
+    
+    # Auto-migration
+    await run_migrations()
+
+
+async def run_migrations():
+    """Executa migrações automáticas"""
+    print("🔄 Verificando migrações...")
+    async with _pool.acquire() as conn:
+        # Adiciona coluna unread_count se não existir
+        await conn.execute("""
+            ALTER TABLE atendimentos 
+            ADD COLUMN IF NOT EXISTS unread_count INTEGER DEFAULT 0;
+        """)
+        
+        # Adiciona coluna updated_at se não existir
+        await conn.execute("""
+            ALTER TABLE atendimentos 
+            ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+        """)
+    print("✅ Migrações concluídas")
 
 
 async def close_db():

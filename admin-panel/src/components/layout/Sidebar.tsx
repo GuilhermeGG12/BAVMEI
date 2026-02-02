@@ -17,6 +17,7 @@ import {
     History,
     Shield
 } from 'lucide-react';
+import { config } from '@/lib/config';
 
 // Menu principal
 const mainMenuItems = [
@@ -45,16 +46,14 @@ export function Sidebar() {
         const fetchMetrics = () => {
             fetch('/api/metrics/today')
                 .then(res => res.json())
-                .then(data => setAguardando(data.aguardando))
+                .then(data => setAguardando(data.total_unread))
                 .catch(err => console.error('Erro ao buscar métricas:', err));
         };
 
         fetchMetrics();
 
         // Socket.IO para atualizar contador em tempo real
-        const socketUrl = typeof window !== 'undefined'
-            ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
-            : 'http://localhost:3006';
+        const socketUrl = config.getSocketUrl();
 
         const socket = io(socketUrl);
         socketRef.current = socket;
@@ -81,7 +80,8 @@ export function Sidebar() {
 
     const renderMenuItem = (item: typeof mainMenuItems[0]) => {
         const isActive = pathname === item.href;
-        const showBadge = item.hasNotification && aguardando > 0;
+        // Esconde badge se já está na página de atendimentos (redundante)
+        const showBadge = item.hasNotification && aguardando > 0 && pathname !== '/chat';
 
         return (
             <Link

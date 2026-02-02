@@ -11,7 +11,9 @@ from src import database as db
 from src import redis_client as cache
 from src.config import settings
 from src.limiter import limiter
+from src.limiter import limiter
 from fastapi import Request
+from src.api import webhooks
 
 router = APIRouter()
 
@@ -55,7 +57,7 @@ async def listar_atendimentos(
     
     # Base da query
     base_select = """
-        SELECT id, phone, cnpj, razao_social, status, consultor_id, created_at
+        SELECT id, phone, cnpj, razao_social, status, consultor_id, created_at, unread_count
         FROM atendimentos
     """
     
@@ -136,6 +138,9 @@ async def get_mensagens(atendimento_id: str):
         ORDER BY created_at ASC
     """
     rows = await db.fetch_all(query, atendimento_id)
+    
+    # Zera contador de não lidas
+    await db.execute("UPDATE atendimentos SET unread_count = 0 WHERE id = $1", atendimento_id)
     
     return [dict(row) for row in rows]
 
@@ -759,6 +764,14 @@ async def get_today_metrics():
     """, mes)
     faturamento_mes = row['total'] if row else 0
     
+    # Total de mensagens não lidas (para notificação global)
+    # Soma de unread_count apenas de atendimentos que precisam de atenção humana
+    row = await db.fetch_one("""
+        SELECT SUM(unread_count) as total FROM atendimentos 
+        WHERE status IN ('human', 'waiting')
+    """)
+    total_unread = row['total'] if row and row['total'] else 0
+
     return {
         "total_hoje": total_hoje or 0,
         "total_semana": total_semana or 0,
@@ -770,7 +783,8 @@ async def get_today_metrics():
         "faturamento_centavos": faturamento,
         "faturamento_formatado": f"R$ {faturamento / 100:.2f}".replace(".", ","),
         "faturamento_mes_centavos": faturamento_mes,
-        "faturamento_mes_formatado": f"R$ {faturamento_mes / 100:.2f}".replace(".", ",")
+        "faturamento_mes_formatado": f"R$ {faturamento_mes / 100:.2f}".replace(".", ","),
+        "total_unread": total_unread
     }
 
 
@@ -907,3 +921,7 @@ async def admin_login(request: Request, login_data: LoginRequest):
         "role": user["role"] or "consultor"
     }
 
+# =========================================
+# WEBHOOKS ROUTER
+# =========================================
+router.include_router(webhooks.router, prefix="/webhooks", tags=["Webhooks"])

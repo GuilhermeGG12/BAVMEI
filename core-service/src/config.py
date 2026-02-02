@@ -2,6 +2,7 @@
 Configurações do Core Service
 """
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings
 
 
@@ -16,23 +17,28 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
     postgres_db: str = "balcao_mei"
     postgres_user: str = "balcao"
-    postgres_password: str = ""
+    postgres_password: SecretStr = SecretStr("")
     
     # Redis
     redis_host: str = "localhost"
     redis_port: int = 6379
-    redis_password: str = ""  # Deixar vazio em dev, preencher em produção
+    redis_password: SecretStr = SecretStr("")
     
     # WhatsApp Service
     whatsapp_service_url: str = "http://localhost:3006"
     
     # OpenAI
-    openai_api_key: str = ""
+    openai_api_key: SecretStr = SecretStr("")
     
-    # Mercado Pago (legado - manter para compatibilidade)
-    mercadopago_access_token: str = ""
-    mercadopago_webhook_secret: str = ""
+    # Mercado Pago
+    mercadopago_access_token: SecretStr = SecretStr("")
+    mercadopago_webhook_secret: SecretStr = SecretStr("")
     payment_mode: str = "fake"  # fake, sandbox, production
+
+    # Asaas
+    ASAAS_API_KEY: SecretStr = SecretStr("")
+    ASAAS_WEBHOOK_ACCESS_TOKEN: SecretStr = SecretStr("")
+    ASAAS_ENVIRONMENT: str = "sandbox"  # sandbox, production
     
     # Asaas
     asaas_api_key: str = ""
@@ -52,7 +58,7 @@ class Settings(BaseSettings):
     def database_url(self) -> str:
         """URL de conexão PostgreSQL"""
         return (
-            f"postgresql://{self.postgres_user}:{self.postgres_password}"
+            f"postgresql://{self.postgres_user}:{self.postgres_password.get_secret_value()}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
     
@@ -60,7 +66,7 @@ class Settings(BaseSettings):
     def async_database_url(self) -> str:
         """URL de conexão PostgreSQL (async)"""
         return (
-            f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
+            f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password.get_secret_value()}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
     

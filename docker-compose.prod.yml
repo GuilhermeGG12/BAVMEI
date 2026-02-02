@@ -83,7 +83,9 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD}
       - WHATSAPP_SERVICE_URL=http://whatsapp-service:3006
       - ASAAS_API_KEY=${ASAAS_API_KEY}
+      - ASAAS_WEBHOOK_ACCESS_TOKEN=${ASAAS_WEBHOOK_ACCESS_TOKEN}
       - ASAAS_ENVIRONMENT=production
+      - ATENDIMENTO_VALOR=${ATENDIMENTO_VALOR}
     volumes:
       - core_logs:/app/logs
     depends_on:

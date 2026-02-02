@@ -92,22 +92,37 @@ async def process_message(
     
     print(f"📨 [{phone}] Estado: {state} | Msg: {message[:50]}...")
     
+    # --- DEEP SCENARIO: PROTEÇÃO ÁUDIO ---
+    if media_type in ["audio", "ptt"] and state not in [State.TRANSFERRED, State.RESOLVED]:
+        response = "🔇 Desculpe, ainda não consigo ouvir áudios. Poderia escrever sua dúvida?"
+        await send_message(phone, response)
+        return response
+    
     # Se não tem estado, é uma nova conversa
     if not state:
         await handle_initial(phone, message)
     
     # Busca o atendimento_id
     row = await db.fetch_one(
-        "SELECT id FROM atendimentos WHERE phone = $1 ORDER BY created_at DESC LIMIT 1",
+        "SELECT id, status FROM atendimentos WHERE phone = $1 ORDER BY created_at DESC LIMIT 1",
         phone
     )
     if row:
         atendimento_id = row["id"]
-        await db.execute(
-            "INSERT INTO mensagens (atendimento_id, sender, content, media_type, media_url) "
-            "VALUES ($1, 'user', $2, $3, $4)",
-            atendimento_id, message, media_type, media_url
-        )
+        status_atual = row["status"]
+        print(f"📝 [DB] Salvando mensagem para {phone} (ID: {atendimento_id}, Status: {status_atual})")
+        # Salva mensagem e incrementa contador de não lidas
+        await db.execute("""
+            WITH msg_insert AS (
+                INSERT INTO mensagens (atendimento_id, sender, content, media_type, media_url) 
+                VALUES ($1, 'user', $2, $3, $4)
+            )
+            UPDATE atendimentos 
+            SET unread_count = COALESCE(unread_count, 0) + 1, updated_at = NOW()
+            WHERE id = $1
+        """, atendimento_id, message, media_type, media_url)
+    else:
+        print(f"❌ [DB] ERRO: Atendimento não encontrado para {phone} ao salvar mensagem!")
     
     if not state:
         return "Atendimento iniciado"
@@ -226,12 +241,12 @@ async def handle_initial(phone: str, message: str, session: dict = None) -> str:
     await cache.set_state(phone, State.WAITING_CNPJ)
     
     response = (
-        "👋 *Olá! Sou o assistente do Balcão MEI.*\n\n"
-        "Aqui você pode:\n"
-        "✅ Emitir seu boleto DAS\n"
-        "✅ Resolver pendências do Simples Nacional\n"
-        "✅ Falar com um contador especializado\n\n"
-        "📝 Para começar, me informe seu *CNPJ* (apenas números):"
+        "👋 *Olá! Sou o assistente virtual do Balcão de Atendimento Virtual ao MEI.*\n\n"
+        "Comigo você resolve tudo do seu MEI sem burocracia:\n"
+        "✅ Emitir DAS (Boleto)\n"
+        "✅ Declaração Anual\n"
+        "✅ Regularizar Pendências\n\n"
+        "📝 Para começar, digite seu *CNPJ* (somente números):"
     )
     
     await send_message(phone, response)
@@ -291,17 +306,23 @@ async def handle_waiting_cnpj(phone: str, message: str, session: dict) -> str:
         # É MEI - segue fluxo normal
         await cache.set_state(phone, State.WAITING_PAYMENT)
         
+        from src.config import settings
+        valor_reais = settings.atendimento_valor / 100
+        
         response = (
             f"✅ *{razao_social}*\n"
             f"📍 {dados.get('municipio', '')}/{dados.get('uf', '')}\n"
             f"📊 Situação: {situacao}\n\n"
             f"✅ Confirmei que você é *optante do Simples Nacional (MEI)*\n\n"
-            f"💳 Para continuar, precisamos de um pagamento de *R$ 30,00*.\n"
+            f"💳 Para continuar, precisamos de um pagamento de *R$ {valor_reais:.2f}*.\n"
             f"Deseja prosseguir? (Sim/Não)"
         )
     else:
         # NÃO é MEI - oferece consultor
         await cache.set_state(phone, State.OFFER_HUMAN)
+        
+        from src.config import settings
+        valor_reais = settings.atendimento_valor / 100
         
         response = (
             f"⚠️ *{razao_social}*\n"
@@ -312,7 +333,7 @@ async def handle_waiting_cnpj(phone: str, message: str, session: dict) -> str:
             f"• Regularização do CNPJ\n"
             f"• Enquadramento no Simples Nacional\n"
             f"• Orientação fiscal personalizada\n\n"
-            f"O atendimento custa *R$ 30,00*.\n"
+            f"O atendimento custa *R$ {valor_reais:.2f}*.\n"
             f"Deseja falar com um contador? (Sim/Não)"
         )
     
@@ -335,27 +356,89 @@ async def handle_offer_human(phone: str, message: str, session: dict) -> str:
     # Aceita - vai para pagamento (depois transbordo)
     await cache.set_state(phone, State.WAITING_PAYMENT_HUMAN)
     
-    from src.services.payment import create_pix_payment
+    from src.services.asaas import AsaasService
+    from src.config import settings
+    asaas = AsaasService()
     
-    await send_message(phone, "💳 Gerando Pix...")
+    await send_message(phone, "💳 Gerando Pix com Asaas...")
     
-    pix_data = await create_pix_payment(phone, session.get("cnpj", ""))
+    # 1. Cria/Busca Cliente
+    cnpj = session.get("cnpj", "")
+    customer = await asaas.create_customer(
+        name=session.get("razao_social", "Cliente"),
+        cpf=cnpj,
+        phone=phone
+    )
     
-    if not pix_data:
-        response = "❌ Erro ao gerar pagamento. Tente novamente em instantes."
+    if not customer:
+        response = "❌ Erro ao criar cadastro. Tente novamente."
+        await send_message(phone, response)
+        return response
+        
+    # 2. Gera Cobrança Pix
+    charge = await asaas.create_pix_charge(
+        customer_id=customer["id"],
+        value=float(settings.atendimento_valor) / 100, # Centavos para Reais
+        description="Consultoria MEI",
+        external_ref=phone
+    )
+    
+    if not charge:
+        response = "❌ Erro ao gerar cobrança. Tente novamente."
+        await send_message(phone, response)
+        return response
+        
+    # 3. Obtém Payload Pix
+    pix_qr = await asaas.get_pix_qrcode(charge["id"])
+    
+    if not pix_qr:
+        response = "❌ Erro ao obter QR Code. Tente novamente."
         await send_message(phone, response)
         return response
     
-    response = (
-        "✅ *Pix gerado!*\n\n"
-        f"💰 *Valor:* R$ 30,00\n\n"
-        f"📋 *Pix Copia e Cola:*\n"
-        f"```{pix_data['copia_cola']}```\n\n"
-        "⏳ Após o pagamento, um contador entrará em contato!"
+    response_intro = (
+        "✅ *Pix gerado com sucesso!*\n\n"
+        f"💰 *Valor:* R$ {charge['value']:.2f}\n\n"
+        "📋 *Copie o código abaixo e cole no seu banco:* 👇"
     )
+    await send_message(phone, response_intro)
     
-    await send_message(phone, response)
-    return response
+    # Mensagem separada só com o código
+    await send_message(phone, pix_qr['payload'])
+    
+    # Salva no banco para métricas
+    try:
+        # Busca ID do atendimento
+        row = await db.fetch_one(
+            "SELECT id FROM atendimentos WHERE phone = $1 AND status = 'bot' ORDER BY created_at DESC LIMIT 1",
+            phone
+        )
+        if row:
+            atendimento_id = row["id"]
+            # Insere pagamento pendente
+            await db.execute("""
+                INSERT INTO pagamentos (atendimento_id, external_id, valor_centavos, pix_copia_cola, status)
+                VALUES ($1, $2, $3, $4, 'pending')
+            """, atendimento_id, charge["id"], int(charge["value"] * 100), pix_qr['payload'])
+            print(f"✅ Pagamento Asaas salvo no banco: {charge['id']}")
+            
+            # --- AUTO-APROVAÇÃO TEMPORÁRIA (PARA TESTES EM PROD) ---
+            import asyncio
+            async def auto_approve():
+                print(f"⏳ [AUTO-APROVAÇÃO] Aguardando 5s para aprovar {phone}...")
+                await asyncio.sleep(5)
+                from src.services.payment import handle_payment_approved
+                await handle_payment_approved(phone)
+                print(f"✅ [AUTO-APROVAÇÃO] Pagamento aprovado automaticamente para {phone}")
+
+            asyncio.create_task(auto_approve())
+            # --------------------------------------------------------
+            
+    except Exception as e:
+        print(f"❌ Erro ao salvar pagamento no banco: {e}")
+
+    await send_message(phone, "⏳ Após o pagamento, um contador entrará em contato!")
+    return response_intro
 
 
 async def handle_waiting_payment_human(phone: str, message: str, session: dict) -> str:
@@ -371,6 +454,19 @@ async def handle_waiting_payment(phone: str, message: str, session: dict) -> str
     """MEI confirmando pagamento"""
     
     msg_lower = message.lower().strip()
+    
+    # --- DEEP SCENARIO: HESITAÇÃO / PROVA SOCIAL ---
+    hesitacao_keywords = ["seguro", "golpe", "caro", "dinheiro", "confiável", "confiavel", "medo", "fraude"]
+    if any(word in msg_lower for word in hesitacao_keywords):
+        response = (
+            "Pode ficar tranquilo! 🛡️\n\n"
+            "Somos o *Balcão de Atendimento Virtual ao MEI* da Meizuum, especializados em regularizar MEIs.\n"
+            "O valor é simbólico apenas para cobrir custos do sistema e garantir que você tenha suporte real.\n\n"
+            "Podemos prosseguir? Digite *SIM*."
+        )
+        await send_message(phone, response)
+        return response
+    
     afirmativo = any(word in msg_lower for word in ["sim", "ok", "quero", "pode", "gerar", "pagar"])
     
     if not afirmativo:
@@ -379,33 +475,102 @@ async def handle_waiting_payment(phone: str, message: str, session: dict) -> str
         await send_message(phone, response)
         return response
     
-    from src.services.payment import create_pix_payment
+    from src.services.asaas import AsaasService
+    from src.config import settings
+    asaas = AsaasService()
     
-    await send_message(phone, "💳 Gerando Pix...")
+    await send_message(phone, "💳 Gerando Pix com Asaas...")
     
-    pix_data = await create_pix_payment(phone, session.get("cnpj", ""))
+    # 1. Cria/Busca Cliente
+    cnpj = session.get("cnpj", "")
+    customer = await asaas.create_customer(
+        name=session.get("razao_social", "Cliente MEI"),
+        cpf=cnpj,
+        phone=phone
+    )
     
-    if not pix_data:
-        response = "❌ Erro ao gerar pagamento. Tente novamente em instantes."
+    if not customer:
+        response = "❌ Erro ao criar cadastro no Asaas. Tente novamente."
+        await send_message(phone, response)
+        return response
+        
+    # 2. Gera Cobrança Pix
+    charge = await asaas.create_pix_charge(
+        customer_id=customer["id"],
+        value=float(settings.atendimento_valor) / 100, # Centavos para Reais
+        description="Atendimento MEI",
+        external_ref=phone
+    )
+    
+    if not charge:
+        response = "❌ Erro ao gerar cobrança. Tente novamente."
         await send_message(phone, response)
         return response
     
-    response = (
-        "✅ *Pix gerado com sucesso!*\n\n"
-        f"💰 *Valor:* R$ 30,00\n\n"
-        f"📋 *Pix Copia e Cola:*\n"
-        f"```{pix_data['copia_cola']}```\n\n"
-        "⏳ Assim que eu confirmar o pagamento, te mostro o menu de serviços!"
-    )
+    # 3. Obtém Payload Pix
+    pix_qr = await asaas.get_pix_qrcode(charge["id"])
     
-    await send_message(phone, response)
-    return response
+    if not pix_qr:
+        response = "❌ Erro ao obter QR Code. Tente novamente."
+        await send_message(phone, response)
+        return response
+    
+    response_intro = (
+        "✅ *Pix gerado com sucesso!*\n\n"
+        f"💰 *Valor:* R$ {charge['value']:.2f}\n\n"
+        "📋 *Copie o código abaixo e cole no seu banco:* 👇"
+    )
+    await send_message(phone, response_intro)
+
+    # Mensagem separada só com o código
+    await send_message(phone, pix_qr['payload'])
+    
+    # Salva no banco para métricas
+    try:
+        # Busca ID do atendimento
+        row = await db.fetch_one(
+            "SELECT id FROM atendimentos WHERE phone = $1 AND status = 'bot' ORDER BY created_at DESC LIMIT 1",
+            phone
+        )
+        if row:
+            atendimento_id = row["id"]
+            # Insere pagamento pendente
+            await db.execute("""
+                INSERT INTO pagamentos (atendimento_id, external_id, valor_centavos, pix_copia_cola, status)
+                VALUES ($1, $2, $3, $4, 'pending')
+            """, atendimento_id, charge["id"], int(charge["value"] * 100), pix_qr['payload'])
+            print(f"✅ Pagamento Asaas salvo no banco: {charge['id']}")
+            
+            # --- AUTO-APROVAÇÃO TEMPORÁRIA (PARA TESTES EM PROD) ---
+            import asyncio
+            async def auto_approve_mei():
+                print(f"⏳ [AUTO-APROVAÇÃO] Aguardando 5s para aprovar {phone}...")
+                await asyncio.sleep(5)
+                from src.services.payment import handle_payment_approved
+                await handle_payment_approved(phone)
+                print(f"✅ [AUTO-APROVAÇÃO] Pagamento MEI aprovado automaticamente para {phone}")
+
+            asyncio.create_task(auto_approve_mei())
+            # --------------------------------------------------------
+
+    except Exception as e:
+        print(f"❌ Erro ao salvar pagamento no banco: {e}")
+
+    await send_message(phone, "⏳ Assim que eu confirmar o pagamento, te mostro o menu de serviços!")
+    return response_intro
 
 
 async def handle_service_menu(phone: str, message: str, session: dict) -> str:
     """Menu de serviços pós-pagamento (MEI)"""
     
     msg = message.strip()
+    
+    # Mapeamento de linguagem natural para opções
+    msg_lower = msg.lower()
+    if "das" in msg_lower or "boleto" in msg_lower:
+        msg = "1"
+    elif "nota" in msg_lower or "fiscal" in msg_lower:
+        msg = "3"
     
     # Opção 0 - Encerrar
     if msg == "0":
@@ -429,10 +594,20 @@ async def handle_service_menu(phone: str, message: str, session: dict) -> str:
             "6": "Outro assunto"
         }
         motivo = servicos.get(msg, "Serviço solicitado")
+        # Reseta contador de erros ao escolher opção válida
+        await cache.set_session_data(phone, {**session, "error_count": 0})
         return await transfer_to_human(phone, motivo)
     
+    # --- DEEP SCENARIO: LOOP INFINITO ---
+    # Incrementa contador de erros
+    error_count = int(session.get("error_count", 0)) + 1
+    await cache.set_session_data(phone, {**session, "error_count": error_count})
+    
+    if error_count >= 3:
+        return await transfer_to_human(phone, "Transbordo automático (Loop - 3 erros consecutivos)")
+    
     # Opção inválida
-    response = "❌ Opção inválida. " + MENU_SERVICOS
+    response = "❌ Opção inválida. Digite apenas o número (ex: 1).\n" + MENU_SERVICOS
     await send_message(phone, response)
     return response
 
@@ -509,9 +684,6 @@ async def handle_generating_das(phone: str, message: str, session: dict) -> str:
 
 async def handle_transferred(phone: str, message: str, session: dict) -> str:
     """Usuário transferido para consultor humano"""
-    response = (
-        "👨‍💼 Você está em atendimento com um consultor.\n"
-        "Aguarde a resposta dele."
-    )
-    await send_message(phone, response)
-    return response
+    # Não responde nada automaticamente, para deixar a conversa fluir com o humano.
+    # A mensagem já foi salva no banco pelo process_message.
+    return None

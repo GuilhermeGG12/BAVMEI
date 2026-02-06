@@ -89,7 +89,7 @@ async def handle_asaas_webhook(request: Request):
     
     # Validação do token do webhook
     access_token = request.headers.get("asaas-access-token")
-    expected_token = settings.asaas_webhook_token
+    expected_token = settings.ASAAS_WEBHOOK_TOKEN
     
     if expected_token and access_token != expected_token:
         print(f"❌ Webhook Asaas recusado: Token inválido")
@@ -164,12 +164,16 @@ async def handle_asaas_webhook(request: Request):
         await cache.set_state(phone, State.SERVICE_MENU)
         response_msg = (
             "✅ *Pagamento confirmado!* 💰\n\n"
-            "Agora você tem acesso aos nossos serviços.\n"
+            "Agora você tem acesso aos nossos serviços:\n"
             + MENU_SERVICOS
         )
-
-    # 3. Notifica usuário no WhatsApp
+        
+    # Envia confirmação + menu
     await send_message(phone, response_msg)
+    
+    # Mensagem separada sobre NFS-e
+    nfse_msg = "🧾 Sua Nota Fiscal de Serviço (NFS-e) será enviada em alguns instantes."
+    await send_message(phone, nfse_msg)
     
     # 4. Registra evento financeiro no banco (para dashboard)
     payment_id = payment.get("id")

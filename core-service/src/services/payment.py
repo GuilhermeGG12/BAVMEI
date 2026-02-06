@@ -263,9 +263,9 @@ async def handle_payment_approved(phone: str):
         # MEI → Menu de Serviços
         await cache.set_state(phone, State.SERVICE_MENU)
         
+        # Mensagem 1: Confirmação + Menu
         response = (
             "✅ *Pagamento Confirmado!* 💰\n\n"
-            "🧾 Sua Nota Fiscal será enviada em alguns instantes.\n\n"
             "Agora você tem acesso aos nossos serviços:\n\n"
             + MENU_SERVICOS
         )
@@ -279,13 +279,17 @@ async def handle_payment_approved(phone: str):
             WHERE phone = $1 AND status = 'bot'
         """, phone)
         
+        # Mensagem 1: Confirmação + Transbordo
         response = (
             "✅ *Pagamento Confirmado!* 💰\n\n"
-            "🧾 Sua Nota Fiscal será enviada em alguns instantes.\n\n"
             "👨‍💼 Prontinho! Já avisei o consultor e ele vai te chamar agora mesmo."
         )
     
     await send_message(phone, response)
+    
+    # Mensagem 2: Aviso da NFS-e (separada)
+    nfse_msg = "🧾 Sua Nota Fiscal de Serviço (NFS-e) será enviada em alguns instantes."
+    await send_message(phone, nfse_msg)
 
 
 async def handle_asaas_payment_confirmed(payment_id: str, customer_id: str = None):

@@ -33,47 +33,64 @@ async def list_services(api_key: str, environment: str, search: str = None):
         "access_token": api_key
     }
     
-    params = {}
-    if search:
-        params["description"] = search
-    
     print(f"\n🔍 Buscando serviços municipais no Asaas ({environment})...")
     if search:
         print(f"   Filtro: '{search}'")
     print("-" * 60)
     
     try:
+        all_services = []
+        offset = 0
+        limit = 100
+        
         async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.get(
-                f"{base_url}/municipalServices",
-                headers=headers,
-                params=params
-            )
+            while True:
+                params = {"offset": offset, "limit": limit}
+                
+                response = await client.get(
+                    f"{base_url}/municipalServices",
+                    headers=headers,
+                    params=params
+                )
+                
+                if response.status_code >= 400:
+                    print(f"❌ Erro: {response.status_code}")
+                    print(response.text)
+                    return
+                
+                data = response.json()
+                services = data.get("data", [])
+                all_services.extend(services)
+                
+                # Verifica se tem mais páginas
+                if not data.get("hasMore", False):
+                    break
+                    
+                offset += limit
             
-            if response.status_code >= 400:
-                print(f"❌ Erro: {response.status_code}")
-                print(response.text)
-                return
-            
-            data = response.json()
-            services = data.get("data", [])
-            
-            if not services:
+            if not all_services:
                 print("⚠️  Nenhum serviço encontrado.")
                 print("   Verifique se seus dados fiscais estão configurados no Asaas.")
                 return
             
-            print(f"📋 Encontrados {len(services)} serviço(s):\n")
+            # Filtra localmente se houver busca
+            if search:
+                filtered = [s for s in all_services if search.lower() in s.get("description", "").lower()]
+            else:
+                filtered = all_services
             
-            for svc in services:
+            print(f"📋 Total: {len(all_services)} serviços | Exibindo: {len(filtered)}\n")
+            
+            for svc in filtered:
                 print(f"  ID: {svc.get('id')}")
                 print(f"  Descrição: {svc.get('description')}")
-                print(f"  Código Municipal: {svc.get('municipalCode', 'N/A')}")
+                print(f"  ISS: {svc.get('issTax', 0)}%")
                 print()
             
-            print("-" * 60)
-            print("💡 Para usar, adicione ao .env:")
-            print(f"   NFSE_MUNICIPAL_SERVICE_ID={services[0].get('id')}")
+            if filtered:
+                print("-" * 60)
+                print("💡 Para usar, adicione ao .env:")
+                print(f"   NFSE_MUNICIPAL_SERVICE_ID={filtered[0].get('id')}")
             
     except Exception as e:
         print(f"❌ Erro: {e}")

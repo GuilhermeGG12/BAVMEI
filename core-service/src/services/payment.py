@@ -257,8 +257,7 @@ async def handle_payment_approved(phone: str):
     
     from src.services.conversation import State, MENU_SERVICOS
     
-    # --- MEIZUUM FLOW: ENTREGA NF ---
-    link_nf = "https://meizuum.com.br/nfs-e/fake-123.pdf"  # TODO: Integrar emissão real (Fase 15)
+    # NFS-e será emitida automaticamente via Asaas e entregue por webhook quando pronta
     
     if eh_mei:
         # MEI → Menu de Serviços
@@ -266,8 +265,8 @@ async def handle_payment_approved(phone: str):
         
         response = (
             "✅ *Pagamento Confirmado!* 💰\n\n"
-            f"🧾 Aqui está sua Nota Fiscal de Serviço (NFS-e):\n{link_nf}\n\n"
-            "Agora você tem acesso aos nossos serviços.\n\n"
+            "🧾 Sua Nota Fiscal será enviada em alguns instantes.\n\n"
+            "Agora você tem acesso aos nossos serviços:\n\n"
             + MENU_SERVICOS
         )
     else:
@@ -282,7 +281,7 @@ async def handle_payment_approved(phone: str):
         
         response = (
             "✅ *Pagamento Confirmado!* 💰\n\n"
-            f"🧾 Aqui está sua Nota Fiscal de Serviço (NFS-e):\n{link_nf}\n\n"
+            "🧾 Sua Nota Fiscal será enviada em alguns instantes.\n\n"
             "👨‍💼 Prontinho! Já avisei o consultor e ele vai te chamar agora mesmo."
         )
     

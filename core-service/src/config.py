@@ -35,10 +35,10 @@ class Settings(BaseSettings):
     mercadopago_webhook_secret: SecretStr = SecretStr("")
     payment_mode: str = "production"  # fake, sandbox, production
 
-    # Asaas
-    asaas_api_key: str = ""
-    asaas_environment: str = "production"  # sandbox ou production
-    asaas_webhook_token: str = ""  # Para validar webhooks
+    # Asaas (UPPERCASE para compatibilidade com asaas.py)
+    ASAAS_API_KEY: SecretStr = SecretStr("")
+    ASAAS_ENVIRONMENT: str = "production"  # sandbox, production
+    ASAAS_WEBHOOK_TOKEN: str = ""  # Para validar webhooks
     
     # NFS-e (Nota Fiscal de Serviço)
     nfse_enabled: bool = True  # Liga/desliga emissão automática

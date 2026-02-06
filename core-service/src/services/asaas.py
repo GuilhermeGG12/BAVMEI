@@ -104,3 +104,78 @@ class AsaasService:
             except Exception as e:
                 print(f"Erro request QRCode: {e}")
                 return None
+
+    async def schedule_invoice(self, payment_id: str = None, customer_id: str = None, 
+                               value: float = None) -> Optional[Dict[str, Any]]:
+        """
+        Agenda emissão de NFS-e vinculada a um pagamento
+        """
+        async with httpx.AsyncClient() as client:
+            try:
+                today = datetime.now().strftime("%Y-%m-%d")
+                
+                payload = {
+                    "serviceDescription": settings.nfse_service_description,
+                    "municipalServiceId": settings.nfse_municipal_service_id,
+                    "effectiveDate": today,
+                    "taxes": {
+                        "retainIss": False,
+                        "iss": settings.nfse_iss_rate,
+                        "cofins": 0,
+                        "csll": 0,
+                        "inss": 0,
+                        "ir": 0,
+                        "pis": 0
+                    }
+                }
+                
+                if payment_id:
+                    payload["payment"] = payment_id
+                elif customer_id and value:
+                    payload["customer"] = customer_id
+                    payload["value"] = value
+                else:
+                    print("❌ NFS-e: Precisa de payment_id OU (customer_id + value)")
+                    return None
+                
+                print(f"🧾 Enviando NFS-e para Asaas: {payload}")
+                
+                response = await client.post(
+                    f"{self.base_url}/invoices", 
+                    json=payload, 
+                    headers=self.headers
+                )
+                
+                if response.status_code == 200:
+                    result = response.json()
+                    print(f"✅ NFS-e agendada: {result.get('id')} - Status: {result.get('status')}")
+                    return result
+                else:
+                    print(f"❌ Erro ao agendar NFS-e: {response.status_code} - {response.text}")
+                    return None
+            except Exception as e:
+                print(f"❌ Erro ao conectar Asaas para NFS-e: {e}")
+                return None
+
+    async def get_invoice(self, invoice_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Busca dados de uma NFS-e pelo ID
+        """
+        async with httpx.AsyncClient() as client:
+            try:
+                response = await client.get(
+                    f"{self.base_url}/invoices/{invoice_id}", 
+                    headers=self.headers
+                )
+                if response.status_code == 200:
+                    return response.json()
+                else:
+                    print(f"Erro ao buscar NFS-e: {response.text}")
+                    return None
+            except Exception as e:
+                print(f"Erro request NFS-e: {e}")
+                return None
+
+
+# Instância global do serviço Asaas
+asaas = AsaasService()

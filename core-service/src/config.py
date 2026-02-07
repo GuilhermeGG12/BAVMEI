@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     nfse_enabled: bool = True  # Liga/desliga emissão automática
     nfse_service_description: str = "Serviços de consultoria e assessoria empresarial"
     nfse_municipal_service_id: str = ""  # Obter via GET /v3/municipalServices
+    nfse_municipal_service_name: str = "Assessoria ou consultoria de qualquer natureza, não contida em outros itens desta lista"  # Nome do serviço municipal
     nfse_iss_rate: float = 2.0  # Taxa ISS em % (varia por município)
     
     # Valor do atendimento em centavos

@@ -12,9 +12,22 @@ class AsaasService:
             "Content-Type": "application/json"
         }
 
-    async def create_customer(self, name: str, cpf: str, phone: str = None, email: str = None) -> Optional[Dict[str, Any]]:
+    async def create_customer(
+        self, 
+        name: str, 
+        cpf: str, 
+        phone: str = None, 
+        email: str = None,
+        # Dados de endereço (para NFS-e)
+        address: str = None,
+        address_number: str = None,
+        complement: str = None,
+        province: str = None,  # bairro
+        postal_code: str = None,
+    ) -> Optional[Dict[str, Any]]:
         """
-        Cria um cliente no Asaas ou retorna um existente com o mesmo CPF
+        Cria um cliente no Asaas ou retorna um existente com o mesmo CPF.
+        Inclui dados de endereço para emissão correta de NFS-e.
         """
         async with httpx.AsyncClient() as client:
             # 1. Tenta buscar cliente existente pelo CPF
@@ -27,18 +40,39 @@ class AsaasService:
                 if response.status_code == 200:
                     data = response.json()
                     if data.get("data"):
-                        return data["data"][0]
+                        existing = data["data"][0]
+                        # Se cliente existe mas faltam dados, atualiza
+                        if email or address:
+                            await self._update_customer_if_needed(
+                                existing["id"], email, address, address_number, 
+                                complement, province, postal_code
+                            )
+                        return existing
             except Exception as e:
                 print(f"Erro ao buscar cliente Asaas: {e}")
 
-            # 2. Se não existir, cria novo
+            # 2. Se não existir, cria novo com dados completos
             try:
                 payload = {
                     "name": name,
                     "cpfCnpj": cpf,
                     "mobilePhone": phone,
-                    "email": email
                 }
+                
+                # Adiciona campos opcionais se fornecidos
+                if email:
+                    payload["email"] = email
+                if address:
+                    payload["address"] = address
+                if address_number:
+                    payload["addressNumber"] = address_number
+                if complement:
+                    payload["complement"] = complement
+                if province:
+                    payload["province"] = province
+                if postal_code:
+                    payload["postalCode"] = postal_code.replace("-", "")
+                
                 response = await client.post(
                     f"{self.base_url}/customers", 
                     json=payload, 
@@ -52,6 +86,43 @@ class AsaasService:
             except Exception as e:
                 print(f"Erro ao conectar Asaas: {e}")
                 return None
+
+    async def _update_customer_if_needed(
+        self, 
+        customer_id: str, 
+        email: str = None,
+        address: str = None,
+        address_number: str = None,
+        complement: str = None,
+        province: str = None,
+        postal_code: str = None,
+    ) -> None:
+        """Atualiza dados do cliente existente se necessário para NFS-e"""
+        async with httpx.AsyncClient() as client:
+            try:
+                payload = {}
+                if email:
+                    payload["email"] = email
+                if address:
+                    payload["address"] = address
+                if address_number:
+                    payload["addressNumber"] = address_number
+                if complement:
+                    payload["complement"] = complement
+                if province:
+                    payload["province"] = province
+                if postal_code:
+                    payload["postalCode"] = postal_code.replace("-", "")
+                
+                if payload:
+                    await client.put(
+                        f"{self.base_url}/customers/{customer_id}",
+                        json=payload,
+                        headers=self.headers
+                    )
+                    print(f"✅ Cliente {customer_id} atualizado com dados de NFS-e")
+            except Exception as e:
+                print(f"⚠️ Erro ao atualizar cliente: {e}")
 
     async def create_pix_charge(self, customer_id: str, value: float, description: str, external_ref: str) -> Optional[Dict[str, Any]]:
         """

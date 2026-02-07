@@ -278,7 +278,7 @@ async def handle_waiting_cnpj(phone: str, message: str, session: dict) -> str:
         await send_message(phone, response)
         return response
     
-    # Salva dados na sessão
+    # Salva dados na sessão (dados completos para NFS-e)
     razao_social = dados.get("nome", "Empresa")
     situacao = dados.get("situacao", "ATIVA")
     eh_mei = dados.get("opcao_pelo_mei", False)
@@ -287,7 +287,16 @@ async def handle_waiting_cnpj(phone: str, message: str, session: dict) -> str:
         "cnpj": cnpj,
         "razao_social": razao_social,
         "situacao": situacao,
-        "eh_mei": "true" if eh_mei else "false"  # Redis não aceita bool
+        "eh_mei": "true" if eh_mei else "false",  # Redis não aceita bool
+        # Dados para NFS-e
+        "email": dados.get("email") or "",
+        "logradouro": dados.get("logradouro") or "",
+        "numero": dados.get("numero") or "",
+        "complemento": dados.get("complemento") or "",
+        "bairro": dados.get("bairro") or "",
+        "cep": dados.get("cep") or "",
+        "municipio": dados.get("municipio") or "",
+        "uf": dados.get("uf") or "",
     })
     
     # Atualiza atendimento no banco
@@ -362,12 +371,18 @@ async def handle_offer_human(phone: str, message: str, session: dict) -> str:
     
     await send_message(phone, "💳 Gerando Pix com Asaas...")
     
-    # 1. Cria/Busca Cliente
+    # 1. Cria/Busca Cliente com dados completos para NFS-e
     cnpj = session.get("cnpj", "")
     customer = await asaas.create_customer(
         name=session.get("razao_social", "Cliente"),
         cpf=cnpj,
-        phone=phone
+        phone=phone,
+        email=session.get("email") or None,
+        address=session.get("logradouro") or None,
+        address_number=session.get("numero") or None,
+        complement=session.get("complemento") or None,
+        province=session.get("bairro") or None,
+        postal_code=session.get("cep") or None,
     )
     
     if not customer:
@@ -470,12 +485,18 @@ async def handle_waiting_payment(phone: str, message: str, session: dict) -> str
     
     await send_message(phone, "💳 Gerando Pix com Asaas...")
     
-    # 1. Cria/Busca Cliente
+    # 1. Cria/Busca Cliente com dados completos para NFS-e
     cnpj = session.get("cnpj", "")
     customer = await asaas.create_customer(
         name=session.get("razao_social", "Cliente MEI"),
         cpf=cnpj,
-        phone=phone
+        phone=phone,
+        email=session.get("email") or None,
+        address=session.get("logradouro") or None,
+        address_number=session.get("numero") or None,
+        complement=session.get("complemento") or None,
+        province=session.get("bairro") or None,
+        postal_code=session.get("cep") or None,
     )
     
     if not customer:

@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     nfse_municipal_service_name: str = "Assessoria ou consultoria de qualquer natureza, não contida em outros itens desta lista"  # Nome do serviço municipal
     nfse_iss_rate: float = 2.0  # Taxa ISS em % (varia por município)
     
+    # ReceitaWS (consulta CNPJ)
+    receitaws_token: str = ""  # Token API comercial (opcional, sem token usa API pública)
+    
     # Valor do atendimento em centavos
     atendimento_valor: int = 510  # R$ 5,10
     

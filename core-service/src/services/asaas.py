@@ -117,6 +117,7 @@ class AsaasService:
                 payload = {
                     "serviceDescription": settings.nfse_service_description,
                     "municipalServiceId": settings.nfse_municipal_service_id,
+                    "municipalServiceName": settings.nfse_municipal_service_name,
                     "effectiveDate": today,
                     "taxes": {
                         "retainIss": False,

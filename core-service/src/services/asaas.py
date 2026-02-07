@@ -115,12 +115,15 @@ class AsaasService:
                     payload["postalCode"] = postal_code.replace("-", "")
                 
                 if payload:
-                    await client.put(
+                    response = await client.put(
                         f"{self.base_url}/customers/{customer_id}",
                         json=payload,
                         headers=self.headers
                     )
-                    print(f"✅ Cliente {customer_id} atualizado com dados de NFS-e")
+                    if response.status_code == 200:
+                        print(f"✅ Cliente {customer_id} atualizado com dados de NFS-e")
+                    else:
+                        print(f"⚠️ Falha ao atualizar cliente {customer_id}: {response.status_code} - {response.text}")
             except Exception as e:
                 print(f"⚠️ Erro ao atualizar cliente: {e}")
 

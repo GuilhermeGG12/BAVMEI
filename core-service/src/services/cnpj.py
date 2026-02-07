@@ -11,6 +11,20 @@ from typing import Optional
 from src import database as db
 
 
+def _normalize_bool(value) -> bool:
+    """
+    Normaliza valor para boolean.
+    ReceitaWS pode retornar True/False, "Sim"/"Não", ou None.
+    """
+    if value is None:
+        return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.lower() in ("sim", "true", "s", "1", "yes")
+    return bool(value)
+
+
 async def consultar_cnpj(cnpj: str) -> Optional[dict]:
     """
     Consulta CNPJ usando ReceitaWS com fallback para BrasilAPI
@@ -109,9 +123,9 @@ async def _consultar_receitaws(cnpj: str) -> Optional[dict]:
                     "email": dados.get("email"),
                     "telefone": dados.get("telefone"),
                     
-                    # MEI/Simples (estrutura diferente da BrasilAPI)
-                    "opcao_pelo_mei": dados.get("simei", {}).get("optante", False),
-                    "opcao_pelo_simples": dados.get("simples", {}).get("optante", False),
+                    # MEI/Simples - normaliza para boolean (ReceitaWS pode retornar "Sim"/"Não")
+                    "opcao_pelo_mei": _normalize_bool(dados.get("simei", {}).get("optante")),
+                    "opcao_pelo_simples": _normalize_bool(dados.get("simples", {}).get("optante")),
                     "data_opcao_mei": dados.get("simei", {}).get("data_opcao"),
                     "data_exclusao_mei": dados.get("simei", {}).get("data_exclusao"),
                     

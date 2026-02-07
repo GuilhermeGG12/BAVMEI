@@ -356,6 +356,12 @@ async def delete_client_data(phone: str, request: Request):
         WHERE atendimento_id IN (SELECT id FROM atendimentos WHERE phone = $1)
     """, phone)
     
+    # 2.1 Excluir cache de consultas CNPJ (contém email, endereço)
+    await db.execute("""
+        DELETE FROM consultas_cnpj 
+        WHERE cnpj IN (SELECT cnpj FROM atendimentos WHERE phone = $1)
+    """, phone)
+    
     # 3. Anonimizar atendimento (manter registro estatístico)
     await db.execute("""
         UPDATE atendimentos
@@ -477,6 +483,12 @@ async def approve_lgpd_request(request_id: str, body: LGPDApproveRequest, reques
     await db.execute("""
         DELETE FROM mensagens 
         WHERE atendimento_id IN (SELECT id FROM atendimentos WHERE phone = $1)
+    """, phone)
+    
+    # 2.1 Excluir cache de consultas CNPJ (contém email, endereço)
+    await db.execute("""
+        DELETE FROM consultas_cnpj 
+        WHERE cnpj IN (SELECT cnpj FROM atendimentos WHERE phone = $1)
     """, phone)
     
     await db.execute("""

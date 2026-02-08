@@ -1,7 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSession } from 'next-auth/react'
+import { QRCodeSVG } from 'qrcode.react'
+import { io, Socket } from 'socket.io-client'
 import {
     Settings,
     Key,
@@ -11,11 +13,13 @@ import {
     Loader2,
     Check,
     AlertCircle,
-    RefreshCw
+    RefreshCw,
+    Power
 } from 'lucide-react'
+import { config } from '@/lib/config'
 
 interface WhatsAppStatus {
-    status: 'connected' | 'disconnected' | 'waiting_scan' | 'generating' | 'unknown'
+    status: 'connected' | 'disconnected' | 'waiting_qr' | 'connecting' | 'unknown'
     phone?: string
 }
 
@@ -32,20 +36,33 @@ export default function ConfigPage() {
 
     // WhatsApp status state (admin only)
     const [whatsappStatus, setWhatsappStatus] = useState<WhatsAppStatus | null>(null)
+    const [qrCode, setQrCode] = useState<string | null>(null)
     const [statusLoading, setStatusLoading] = useState(true)
+    const [actionLoading, setActionLoading] = useState(false)
+    const socketRef = useRef<Socket | null>(null)
 
-    // Fetch WhatsApp status (admin only)
+    const whatsappUrl = config.getWhatsAppHttpUrl()
+
+    // Fetch WhatsApp status
     const fetchWhatsAppStatus = async () => {
         if (!isAdmin) return
         setStatusLoading(true)
         try {
-            const socketUrl = typeof window !== 'undefined'
-                ? (window.location.hostname === 'localhost' ? 'http://localhost:3006' : `${window.location.protocol}//${window.location.hostname}:3006`)
-                : 'http://localhost:3006'
-
-            const res = await fetch(`${socketUrl}/status`)
+            const res = await fetch(`${whatsappUrl}/status`)
             const data = await res.json()
             setWhatsappStatus(data)
+
+            // Se desconectado, buscar QR
+            if (data.status !== 'connected') {
+                const qrRes = await fetch(`${whatsappUrl}/qr`)
+                const qrData = await qrRes.json()
+                if (qrData.qr) {
+                    setQrCode(qrData.qr)
+                    setWhatsappStatus({ status: 'waiting_qr' })
+                }
+            } else {
+                setQrCode(null)
+            }
         } catch (err) {
             setWhatsappStatus({ status: 'unknown' })
         } finally {
@@ -53,14 +70,66 @@ export default function ConfigPage() {
         }
     }
 
+    // Socket.IO para atualizações em tempo real
     useEffect(() => {
-        if (isAdmin) {
-            fetchWhatsAppStatus()
-            // Auto-refresh every 30s
-            const interval = setInterval(fetchWhatsAppStatus, 30000)
-            return () => clearInterval(interval)
+        if (!isAdmin) return
+
+        const socketUrl = config.getSocketUrl()
+        const socket = io(socketUrl)
+        socketRef.current = socket
+
+        socket.on('qr_code', (data: { qr: string }) => {
+            setQrCode(data.qr)
+            setWhatsappStatus({ status: 'waiting_qr' })
+        })
+
+        socket.on('connection_status', (data: { status: string }) => {
+            if (data.status === 'connected') {
+                setWhatsappStatus({ status: 'connected' })
+                setQrCode(null)
+            } else {
+                setWhatsappStatus({ status: data.status as any })
+            }
+        })
+
+        fetchWhatsAppStatus()
+
+        return () => {
+            socket.disconnect()
         }
     }, [isAdmin])
+
+    // Reconectar WhatsApp
+    const handleReconnect = async () => {
+        setActionLoading(true)
+        try {
+            await fetch(`${whatsappUrl}/reconnect`, { method: 'POST' })
+            setWhatsappStatus({ status: 'connecting' })
+        } catch (err) {
+            console.error('Erro ao reconectar:', err)
+        } finally {
+            setActionLoading(false)
+        }
+    }
+
+    // Desconectar WhatsApp (logout)
+    const handleDisconnect = async () => {
+        if (!confirm('Tem certeza? Isso vai deslogar o WhatsApp e você precisará escanear o QR novamente.')) {
+            return
+        }
+
+        setActionLoading(true)
+        try {
+            await fetch(`${whatsappUrl}/session`, { method: 'DELETE' })
+            setWhatsappStatus({ status: 'disconnected' })
+            setQrCode(null)
+            setTimeout(fetchWhatsAppStatus, 2000)
+        } catch (err) {
+            console.error('Erro ao desconectar:', err)
+        } finally {
+            setActionLoading(false)
+        }
+    }
 
     // Handle password change
     const handlePasswordChange = async (e: React.FormEvent) => {
@@ -111,13 +180,21 @@ export default function ConfigPage() {
                     label: 'Conectado',
                     description: 'WhatsApp está funcionando normalmente'
                 }
-            case 'waiting_scan':
+            case 'waiting_qr':
                 return {
                     icon: Smartphone,
                     color: 'text-amber-500',
                     bg: 'bg-amber-50',
                     label: 'Aguardando QR Code',
                     description: 'Escaneie o QR Code para conectar'
+                }
+            case 'connecting':
+                return {
+                    icon: RefreshCw,
+                    color: 'text-blue-500',
+                    bg: 'bg-blue-50',
+                    label: 'Conectando...',
+                    description: 'Estabelecendo conexão'
                 }
             case 'disconnected':
                 return {
@@ -178,7 +255,7 @@ export default function ConfigPage() {
                         ) : (
                             <div className="flex items-center gap-4">
                                 <div className={`w-14 h-14 rounded-full ${statusInfo.bg} flex items-center justify-center`}>
-                                    <StatusIcon className={`w-7 h-7 ${statusInfo.color}`} />
+                                    <StatusIcon className={`w-7 h-7 ${statusInfo.color} ${whatsappStatus?.status === 'connecting' ? 'animate-spin' : ''}`} />
                                 </div>
                                 <div>
                                     <p className={`text-lg font-semibold ${statusInfo.color}`}>
@@ -191,15 +268,44 @@ export default function ConfigPage() {
                             </div>
                         )}
 
-                        {whatsappStatus?.status === 'waiting_scan' && (
-                            <div className="mt-4 p-4 bg-amber-50 rounded-lg border border-amber-200">
-                                <p className="text-sm text-amber-800">
-                                    Acesse <a href="http://localhost:8080/scan_qr.html" target="_blank" className="font-medium underline">
-                                        http://localhost:8080/scan_qr.html
-                                    </a> para escanear o QR Code
+                        {/* QR Code inline */}
+                        {qrCode && (whatsappStatus?.status === 'waiting_qr' || whatsappStatus?.status === 'disconnected') && (
+                            <div className="mt-6 p-6 bg-white rounded-lg border border-gray-200 text-center">
+                                <div className="inline-block p-4 bg-white rounded-lg shadow-inner border">
+                                    <QRCodeSVG value={qrCode} size={200} level="M" />
+                                </div>
+                                <p className="text-sm text-gray-500 mt-4">
+                                    Abra o WhatsApp → Menu → Dispositivos conectados → Conectar
                                 </p>
                             </div>
                         )}
+
+                        {/* Botões de ação */}
+                        <div className="mt-6 flex gap-3">
+                            <button
+                                onClick={handleReconnect}
+                                disabled={actionLoading || whatsappStatus?.status === 'connected'}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'connected'
+                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                        : 'bg-emerald-500 text-white hover:bg-emerald-600'
+                                    }`}
+                            >
+                                <RefreshCw className={`w-4 h-4 ${actionLoading ? 'animate-spin' : ''}`} />
+                                Reconectar
+                            </button>
+
+                            <button
+                                onClick={handleDisconnect}
+                                disabled={actionLoading || whatsappStatus?.status === 'disconnected'}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'disconnected'
+                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                        : 'bg-red-500 text-white hover:bg-red-600'
+                                    }`}
+                            >
+                                <Power className="w-4 h-4" />
+                                Desconectar
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

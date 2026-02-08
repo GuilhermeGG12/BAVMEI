@@ -85,6 +85,74 @@ async def listar_atendimentos(
     return [dict(row) for row in rows]
 
 
+@router.get("/atendimentos/grouped")
+async def listar_atendimentos_agrupados():
+    """
+    Lista atendimentos agrupados por telefone.
+    Retorna apenas o atendimento mais recente de cada cliente,
+    com contador de atendimentos anteriores.
+    """
+    query = """
+        WITH ranked AS (
+            SELECT 
+                a.*,
+                ROW_NUMBER() OVER (PARTITION BY a.phone ORDER BY a.created_at DESC) as rn,
+                COUNT(*) OVER (PARTITION BY a.phone) as total_atendimentos
+            FROM atendimentos a
+        )
+        SELECT 
+            id, phone, cnpj, razao_social, status, consultor_id, 
+            created_at, unread_count, total_atendimentos
+        FROM ranked
+        WHERE rn = 1
+        ORDER BY created_at DESC
+        LIMIT 50
+    """
+    
+    rows = await db.fetch_all(query)
+    return [dict(row) for row in rows]
+
+
+@router.get("/clientes/{phone}/atendimentos")
+async def listar_atendimentos_cliente(phone: str):
+    """
+    Lista todos os atendimentos de um cliente específico (por telefone)
+    """
+    query = """
+        SELECT id, phone, cnpj, razao_social, status, consultor_id, created_at
+        FROM atendimentos
+        WHERE phone = $1
+        ORDER BY created_at DESC
+    """
+    
+    rows = await db.fetch_all(query, phone)
+    return [dict(row) for row in rows]
+
+
+@router.get("/clientes/{phone}/mensagens")
+async def listar_mensagens_cliente(phone: str, limit: int = 5000):
+    """
+    Lista todas as mensagens de um cliente (de todos os atendimentos).
+    Zera o contador de não lidas, pois o consultor está visualizando o histórico.
+    """
+    
+    # 1. Zera contador de não lidas para este telefone
+    await db.execute("UPDATE atendimentos SET unread_count = 0 WHERE phone = $1", phone)
+    
+    # 2. Busca mensagens
+    query = """
+        SELECT m.id, m.sender, m.content, m.media_type, m.media_url, m.created_at, a.id as atendimento_id
+        FROM mensagens m
+        JOIN atendimentos a ON m.atendimento_id = a.id
+        WHERE a.phone = $1
+        ORDER BY m.created_at DESC
+        LIMIT $2
+    """
+    
+    rows = await db.fetch_all(query, phone, limit)
+    return [dict(row) for row in rows]
+
+
 @router.get("/atendimentos/recent")
 async def listar_atendimentos_recentes(limit: int = 10):
     """
@@ -287,6 +355,38 @@ async def resolver_atendimento(atendimento_id: str):
     )
     
     return {"success": True}
+
+
+@router.post("/atendimentos/{atendimento_id}/release")
+async def devolver_ao_bot(atendimento_id: str):
+    """Devolve atendimento ao bot (sem finalizar)"""
+    
+    print(f"🔵 [RELEASE] Iniciando - atendimento_id={atendimento_id}")
+    
+    # Busca telefone
+    row = await db.fetch_one(
+        "SELECT phone FROM atendimentos WHERE id = $1", 
+        atendimento_id
+    )
+    
+    if not row:
+        raise HTTPException(status_code=404, detail="Atendimento não encontrado")
+    
+    phone = row["phone"]
+    print(f"🔵 [RELEASE] Encontrado - phone={phone}")
+    
+    # Volta status para 'bot'
+    await db.execute("""
+        UPDATE atendimentos
+        SET status = 'bot', consultor_id = NULL
+        WHERE id = $1
+    """, atendimento_id)
+    
+    # Remove estado TRANSFERRED do Redis (volta para bot)
+    await cache.clear_session(phone)
+    print(f"✅ [RELEASE] Estado removido do Redis - phone={phone}")
+    
+    return {"success": True, "atendimento_id": atendimento_id}
 
 
 # =========================================

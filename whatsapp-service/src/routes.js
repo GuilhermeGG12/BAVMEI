@@ -9,7 +9,9 @@ import {
     getCurrentQR,
     sendTextMessage,
     sendDocument,
-    sendImage
+    sendImage,
+    forceReconnect,
+    logoutWhatsApp
 } from './connection.js';
 import { logger } from './index.js';
 import express from 'express';
@@ -48,6 +50,36 @@ export function setupRoutes(app) {
             res.json({ qr: null, status: 'already_connected' });
         } else {
             res.json({ qr: null, status: 'generating' });
+        }
+    });
+
+    /**
+     * POST /reconnect
+     * Força reconexão do WhatsApp
+     */
+    app.post('/reconnect', async (req, res) => {
+        try {
+            logger.info('🔄 Reconexão solicitada via API');
+            await forceReconnect();
+            res.json({ success: true, message: 'Reconexão iniciada' });
+        } catch (error) {
+            logger.error({ error: error.message }, 'Erro ao reconectar');
+            res.status(500).json({ error: error.message });
+        }
+    });
+
+    /**
+     * DELETE /session
+     * Logout completo - remove sessão e gera novo QR
+     */
+    app.delete('/session', async (req, res) => {
+        try {
+            logger.info('🚪 Logout solicitado via API');
+            await logoutWhatsApp();
+            res.json({ success: true, message: 'Sessão removida. Novo QR será gerado.' });
+        } catch (error) {
+            logger.error({ error: error.message }, 'Erro ao fazer logout');
+            res.status(500).json({ error: error.message });
         }
     });
 

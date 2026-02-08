@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X, CheckCircle, User, Paperclip } from 'lucide-react';
+import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X, CheckCircle, User, Paperclip, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { io, Socket } from 'socket.io-client';
 import { Modal } from '@/components/ui/Modal';
@@ -26,6 +26,7 @@ interface Atendimento {
     consultor_id?: string;
     created_at: string;
     unread_count?: number;
+    total_atendimentos?: number;
 }
 
 export default function ChatPage() {
@@ -138,10 +139,10 @@ export default function ChatPage() {
         };
     }, [selectedAtendimento]);
 
-    // 2. Buscar Atendimentos
+    // 2. Buscar Atendimentos (agrupados por telefone)
     const fetchAtendimentos = async () => {
         try {
-            const res = await fetch('/api/atendimentos');
+            const res = await fetch('/api/atendimentos/grouped');
             const data = await res.json();
             setAtendimentos(data);
         } catch (err) {
@@ -185,9 +186,11 @@ export default function ChatPage() {
         const fetchMessages = async () => {
             setIsLoading(true);
             try {
-                const res = await fetch(`/api/atendimentos/${selectedAtendimento.id}/mensagens`);
+                // Busca todas as mensagens do cliente (histórico completo)
+                const res = await fetch(`/api/clientes/${selectedAtendimento.phone}/mensagens`);
                 const data = await res.json();
-                setMessages(data);
+                // API retorna em ordem DESC, precisamos inverter para mostrar cronologicamente
+                setMessages(data.reverse());
             } catch (err) {
                 console.error('Erro ao buscar mensagens:', err);
             } finally {
@@ -251,6 +254,31 @@ export default function ChatPage() {
 
         } catch (err) {
             console.error('Erro ao assumir:', err);
+        }
+    };
+
+    // Devolver atendimento ao bot
+    const devolverAoBot = async () => {
+        if (!selectedAtendimento) return;
+        try {
+            await fetch(`/api/atendimentos/${selectedAtendimento.id}/release`, {
+                method: 'POST'
+            });
+
+            const updatedAtendimento = { ...selectedAtendimento, status: 'bot', consultor_id: undefined } as Atendimento;
+
+            // Atualiza estado local
+            setSelectedAtendimento(updatedAtendimento);
+
+            // Atualiza lista
+            setAtendimentos(prev => prev.map(at =>
+                at.id === selectedAtendimento.id
+                    ? updatedAtendimento
+                    : at
+            ));
+
+        } catch (err) {
+            console.error('Erro ao devolver:', err);
         }
     };
 
@@ -504,15 +532,23 @@ export default function ChatPage() {
                                     </div>
 
                                     <div className="flex justify-between items-center gap-2">
-                                        <span className={cn(
-                                            "text-[10px] font-bold uppercase px-2 py-0.5 rounded-md",
-                                            at.status === 'bot' && "bg-blue-100 text-blue-700",
-                                            at.status === 'waiting' && "bg-amber-100 text-amber-700",
-                                            at.status === 'human' && "bg-emerald-100 text-emerald-700",
-                                            at.status === 'resolved' && "bg-gray-100 text-gray-500"
-                                        )}>
-                                            {at.status}
-                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                            <span className={cn(
+                                                "text-[10px] font-bold uppercase px-2 py-0.5 rounded-md",
+                                                at.status === 'bot' && "bg-blue-100 text-blue-700",
+                                                at.status === 'waiting' && "bg-amber-100 text-amber-700",
+                                                at.status === 'human' && "bg-emerald-100 text-emerald-700",
+                                                at.status === 'resolved' && "bg-gray-100 text-gray-500"
+                                            )}>
+                                                {at.status}
+                                            </span>
+
+                                            {at.total_atendimentos && at.total_atendimentos > 1 && (
+                                                <span className="text-[10px] text-gray-400" title={`${at.total_atendimentos} atendimentos anteriores`}>
+                                                    📋 {at.total_atendimentos}
+                                                </span>
+                                            )}
+                                        </div>
 
                                         {at.unread_count && at.unread_count > 0 ? (
                                             <span className="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full min-w-[20px] text-center font-bold shadow-md">
@@ -571,17 +607,11 @@ export default function ChatPage() {
                                             <span className="text-sm font-semibold text-emerald-700">Você está atendendo</span>
                                         </div>
                                         <button
-                                            onClick={() => setShowConfirmModal(true)}
-                                            disabled={isResolving}
-                                            className={cn(
-                                                "px-6 py-3 text-sm font-bold rounded-xl transition-all duration-300 flex items-center gap-2 cursor-pointer",
-                                                isResolving
-                                                    ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                                                    : "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 shadow-lg shadow-emerald-500/30 hover:shadow-xl hover:scale-105 hover:-translate-y-0.5 active:scale-95"
-                                            )}
+                                            onClick={devolverAoBot}
+                                            className="px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-sm font-bold rounded-xl hover:from-blue-600 hover:to-blue-700 transition-all duration-300 shadow-lg shadow-blue-500/30 hover:shadow-xl hover:scale-105 hover:-translate-y-0.5 flex items-center gap-2 cursor-pointer active:scale-95"
                                         >
-                                            <CheckCircle className="w-5 h-5" />
-                                            {isResolving ? 'Finalizando...' : 'Resolver'}
+                                            <RefreshCw className="w-5 h-5" />
+                                            Devolver ao Bot
                                         </button>
                                     </div>
                                 )}

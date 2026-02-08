@@ -54,6 +54,67 @@ export function getSocket() {
 }
 
 /**
+ * Força reconexão do WhatsApp
+ */
+export async function forceReconnect() {
+    logger.info('🔄 Forçando reconexão...');
+
+    if (sock) {
+        try {
+            sock.end(undefined); // undefined means no specific error, just close
+        } catch (e) {
+            logger.warn('Erro ao fechar socket:', e.message);
+        }
+    }
+
+    connectionStatus = 'connecting';
+    io.emit('connection_status', { status: 'connecting' });
+
+    // A reconexão será acionada automaticamente pelo listener do evento 'connection.update'
+    // quando detectar o fechamento da conexão.
+}
+
+/**
+ * Logout completo - remove sessão e gera novo QR
+ */
+export async function logoutWhatsApp() {
+    logger.info('🚪 Deslogando WhatsApp...');
+
+    if (sock) {
+        try {
+            await sock.logout();
+        } catch (e) {
+            logger.warn('Erro ao fazer logout:', e.message);
+        }
+
+        try {
+            sock.end();
+        } catch (e) {
+            logger.warn('Erro ao fechar socket:', e.message);
+        }
+    }
+
+    // Remove pasta de sessão
+    const sessionsDir = './sessions';
+    try {
+        if (fs.existsSync(sessionsDir)) {
+            fs.rmSync(sessionsDir, { recursive: true, force: true });
+            logger.info('📁 Pasta de sessão removida');
+        }
+    } catch (e) {
+        logger.error('Erro ao remover sessão:', e.message);
+    }
+
+    connectionStatus = 'disconnected';
+    currentQR = null;
+    io.emit('connection_status', { status: 'disconnected' });
+
+    // Reinicia para gerar novo QR
+    await new Promise(r => setTimeout(r, 1000));
+    await initWhatsApp();
+}
+
+/**
  * Inicializa conexão WhatsApp
  */
 export async function initWhatsApp() {

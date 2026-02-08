@@ -22,6 +22,7 @@ import { config } from '@/lib/config';
 // Menu principal
 const mainMenuItems = [
     { href: '/', icon: LayoutDashboard, label: 'Dashboard' },
+    { href: '/whatsapp', icon: ScanQrCode, label: 'WhatsApp', adminOnly: true },
     { href: '/chat', icon: MessageSquare, label: 'Atendimentos', hasNotification: true },
     { href: '/usuarios', icon: Users, label: 'Usuários', adminOnly: true },
     { href: '/historico', icon: History, label: 'Histórico', adminOnly: true },

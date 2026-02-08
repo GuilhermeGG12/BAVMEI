@@ -26,6 +26,7 @@ interface Atendimento {
     consultor_id?: string;
     created_at: string;
     unread_count?: number;
+    total_atendimentos?: number;
 }
 
 export default function ChatPage() {
@@ -138,10 +139,10 @@ export default function ChatPage() {
         };
     }, [selectedAtendimento]);
 
-    // 2. Buscar Atendimentos
+    // 2. Buscar Atendimentos (agrupados por telefone)
     const fetchAtendimentos = async () => {
         try {
-            const res = await fetch('/api/atendimentos');
+            const res = await fetch('/api/atendimentos/grouped');
             const data = await res.json();
             setAtendimentos(data);
         } catch (err) {
@@ -185,9 +186,11 @@ export default function ChatPage() {
         const fetchMessages = async () => {
             setIsLoading(true);
             try {
-                const res = await fetch(`/api/atendimentos/${selectedAtendimento.id}/mensagens`);
+                // Busca todas as mensagens do cliente (histórico completo)
+                const res = await fetch(`/api/clientes/${selectedAtendimento.phone}/mensagens`);
                 const data = await res.json();
-                setMessages(data);
+                // API retorna em ordem DESC, precisamos inverter para mostrar cronologicamente
+                setMessages(data.reverse());
             } catch (err) {
                 console.error('Erro ao buscar mensagens:', err);
             } finally {
@@ -504,15 +507,23 @@ export default function ChatPage() {
                                     </div>
 
                                     <div className="flex justify-between items-center gap-2">
-                                        <span className={cn(
-                                            "text-[10px] font-bold uppercase px-2 py-0.5 rounded-md",
-                                            at.status === 'bot' && "bg-blue-100 text-blue-700",
-                                            at.status === 'waiting' && "bg-amber-100 text-amber-700",
-                                            at.status === 'human' && "bg-emerald-100 text-emerald-700",
-                                            at.status === 'resolved' && "bg-gray-100 text-gray-500"
-                                        )}>
-                                            {at.status}
-                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                            <span className={cn(
+                                                "text-[10px] font-bold uppercase px-2 py-0.5 rounded-md",
+                                                at.status === 'bot' && "bg-blue-100 text-blue-700",
+                                                at.status === 'waiting' && "bg-amber-100 text-amber-700",
+                                                at.status === 'human' && "bg-emerald-100 text-emerald-700",
+                                                at.status === 'resolved' && "bg-gray-100 text-gray-500"
+                                            )}>
+                                                {at.status}
+                                            </span>
+
+                                            {at.total_atendimentos && at.total_atendimentos > 1 && (
+                                                <span className="text-[10px] text-gray-400" title={`${at.total_atendimentos} atendimentos anteriores`}>
+                                                    📋 {at.total_atendimentos}
+                                                </span>
+                                            )}
+                                        </div>
 
                                         {at.unread_count && at.unread_count > 0 ? (
                                             <span className="bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full min-w-[20px] text-center font-bold shadow-md">

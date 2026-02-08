@@ -130,10 +130,16 @@ async def listar_atendimentos_cliente(phone: str):
 
 
 @router.get("/clientes/{phone}/mensagens")
-async def listar_mensagens_cliente(phone: str, limit: int = 100):
+async def listar_mensagens_cliente(phone: str, limit: int = 5000):
     """
-    Lista todas as mensagens de um cliente (de todos os atendimentos)
+    Lista todas as mensagens de um cliente (de todos os atendimentos).
+    Zera o contador de não lidas, pois o consultor está visualizando o histórico.
     """
+    
+    # 1. Zera contador de não lidas para este telefone
+    await db.execute("UPDATE atendimentos SET unread_count = 0 WHERE phone = $1", phone)
+    
+    # 2. Busca mensagens
     query = """
         SELECT m.id, m.sender, m.content, m.media_type, m.media_url, m.created_at, a.id as atendimento_id
         FROM mensagens m

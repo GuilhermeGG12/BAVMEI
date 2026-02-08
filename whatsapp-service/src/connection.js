@@ -61,7 +61,7 @@ export async function forceReconnect() {
 
     if (sock) {
         try {
-            sock.end();
+            sock.end(undefined); // undefined means no specific error, just close
         } catch (e) {
             logger.warn('Erro ao fechar socket:', e.message);
         }
@@ -70,9 +70,8 @@ export async function forceReconnect() {
     connectionStatus = 'connecting';
     io.emit('connection_status', { status: 'connecting' });
 
-    // Aguarda um pouco e reinicia
-    await new Promise(r => setTimeout(r, 1000));
-    await initWhatsApp();
+    // A reconexão será acionada automaticamente pelo listener do evento 'connection.update'
+    // quando detectar o fechamento da conexão.
 }
 
 /**

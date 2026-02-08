@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X, CheckCircle, User, Paperclip } from 'lucide-react';
+import { Search, Filter, MoreVertical, Send, CheckCheck, MessageSquare, Clock, ShieldCheck, X, CheckCircle, User, Paperclip, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { io, Socket } from 'socket.io-client';
 import { Modal } from '@/components/ui/Modal';
@@ -254,6 +254,31 @@ export default function ChatPage() {
 
         } catch (err) {
             console.error('Erro ao assumir:', err);
+        }
+    };
+
+    // Devolver atendimento ao bot
+    const devolverAoBot = async () => {
+        if (!selectedAtendimento) return;
+        try {
+            await fetch(`/api/atendimentos/${selectedAtendimento.id}/release`, {
+                method: 'POST'
+            });
+
+            const updatedAtendimento = { ...selectedAtendimento, status: 'bot', consultor_id: undefined } as Atendimento;
+
+            // Atualiza estado local
+            setSelectedAtendimento(updatedAtendimento);
+
+            // Atualiza lista
+            setAtendimentos(prev => prev.map(at =>
+                at.id === selectedAtendimento.id
+                    ? updatedAtendimento
+                    : at
+            ));
+
+        } catch (err) {
+            console.error('Erro ao devolver:', err);
         }
     };
 
@@ -582,17 +607,11 @@ export default function ChatPage() {
                                             <span className="text-sm font-semibold text-emerald-700">Você está atendendo</span>
                                         </div>
                                         <button
-                                            onClick={() => setShowConfirmModal(true)}
-                                            disabled={isResolving}
-                                            className={cn(
-                                                "px-6 py-3 text-sm font-bold rounded-xl transition-all duration-300 flex items-center gap-2 cursor-pointer",
-                                                isResolving
-                                                    ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                                                    : "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 shadow-lg shadow-emerald-500/30 hover:shadow-xl hover:scale-105 hover:-translate-y-0.5 active:scale-95"
-                                            )}
+                                            onClick={devolverAoBot}
+                                            className="px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-sm font-bold rounded-xl hover:from-blue-600 hover:to-blue-700 transition-all duration-300 shadow-lg shadow-blue-500/30 hover:shadow-xl hover:scale-105 hover:-translate-y-0.5 flex items-center gap-2 cursor-pointer active:scale-95"
                                         >
-                                            <CheckCircle className="w-5 h-5" />
-                                            {isResolving ? 'Finalizando...' : 'Resolver'}
+                                            <RefreshCw className="w-5 h-5" />
+                                            Devolver ao Bot
                                         </button>
                                     </div>
                                 )}

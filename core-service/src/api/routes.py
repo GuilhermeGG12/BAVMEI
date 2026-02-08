@@ -351,6 +351,38 @@ async def resolver_atendimento(atendimento_id: str):
     return {"success": True}
 
 
+@router.post("/atendimentos/{atendimento_id}/release")
+async def devolver_ao_bot(atendimento_id: str):
+    """Devolve atendimento ao bot (sem finalizar)"""
+    
+    print(f"🔵 [RELEASE] Iniciando - atendimento_id={atendimento_id}")
+    
+    # Busca telefone
+    row = await db.fetch_one(
+        "SELECT phone FROM atendimentos WHERE id = $1", 
+        atendimento_id
+    )
+    
+    if not row:
+        raise HTTPException(status_code=404, detail="Atendimento não encontrado")
+    
+    phone = row["phone"]
+    print(f"🔵 [RELEASE] Encontrado - phone={phone}")
+    
+    # Volta status para 'bot'
+    await db.execute("""
+        UPDATE atendimentos
+        SET status = 'bot', consultor_id = NULL
+        WHERE id = $1
+    """, atendimento_id)
+    
+    # Remove estado TRANSFERRED do Redis (volta para bot)
+    await cache.clear_session(phone)
+    print(f"✅ [RELEASE] Estado removido do Redis - phone={phone}")
+    
+    return {"success": True, "atendimento_id": atendimento_id}
+
+
 # =========================================
 # ENDPOINTS DE DESENVOLVIMENTO (FAKE PAYMENT)
 # =========================================

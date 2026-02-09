@@ -111,13 +111,13 @@ export async function logoutWhatsApp() {
     io.emit('connection_status', { status: 'disconnected', shouldReconnect: false });
 
     // Reinicia o serviço completamente para garantir limpeza de memória e novo QR
-    logger.info('🔄 Sessão limpa. Reiniciando container para gerar novo QR...');
+    logger.info('🔄 Sessão limpa. Reiniciando container em 1s para gerar novo QR...');
 
-    // Pequeno delay para dar tempo do evento socket chegar ao frontend
-    await new Promise(r => setTimeout(r, 500));
-
-    // Encerra o processo - O Docker (restart: unless-stopped) irá reiniciar automaticamente
-    process.exit(0);
+    // Agenda reinício para dar tempo de responder a requisição HTTP (evita 502)
+    setTimeout(() => {
+        logger.info('☠️ Encerrando processo agora.');
+        process.exit(0);
+    }, 1000);
 }
 
 /**

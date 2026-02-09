@@ -124,11 +124,27 @@ export async function logoutWhatsApp() {
  * Inicializa conexão WhatsApp
  */
 export async function initWhatsApp() {
-    // LIMPEZA AUTOMÁTICA NO BOOT - Remove sessão antiga para gerar novo QR sempre
+    // LIMPEZA AUTOMÁTICA NO BOOT - Remove arquivos de sessão antiga para gerar novo QR sempre
     const sessionsDir = './sessions';
-    if (fs.existsSync(sessionsDir)) {
-        logger.warn('🗑️ Removendo sessão antiga para gerar novo QR Code...');
-        fs.rmSync(sessionsDir, { recursive: true, force: true });
+    try {
+        if (fs.existsSync(sessionsDir)) {
+            logger.warn('🗑️ Removendo arquivos de sessão antiga para gerar novo QR Code...');
+            // Remove apenas os arquivos internos, não a pasta raiz (pode estar montada como volume)
+            const files = fs.readdirSync(sessionsDir);
+            for (const file of files) {
+                const filePath = path.join(sessionsDir, file);
+                const stat = fs.statSync(filePath);
+                if (stat.isDirectory()) {
+                    fs.rmSync(filePath, { recursive: true, force: true });
+                } else {
+                    fs.unlinkSync(filePath);
+                }
+            }
+            logger.info('✅ Sessão limpa com sucesso');
+        }
+    } catch (error) {
+        logger.warn(`⚠️ Não foi possível limpar sessão: ${error.message}`);
+        // Continua mesmo se falhar - vai tentar usar sessão existente ou gerar nova
     }
 
     logger.info('Iniciando conexão WhatsApp...');

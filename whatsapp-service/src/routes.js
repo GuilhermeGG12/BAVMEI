@@ -16,6 +16,7 @@ import {
 import { logger } from './index.js';
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
 
 /**
  * Configura rotas da API
@@ -91,10 +92,6 @@ export function setupRoutes(app) {
     app.post('/reset-session', async (req, res) => {
         try {
             logger.warn('🔄 Reset de sessão solicitado via API');
-
-            // Importa fs e path para limpar sessão
-            const fs = await import('fs');
-            const path = await import('path');
 
             const sessionsDir = './sessions';
 

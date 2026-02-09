@@ -11,9 +11,7 @@ RUN apt-get update && apt-get install -y \
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir .
 
-# Instala browsers do Playwright
-RUN playwright install chromium
-RUN playwright install-deps chromium
+
 
 # Copia código fonte
 COPY . .

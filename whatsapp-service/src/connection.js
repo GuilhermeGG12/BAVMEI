@@ -124,6 +124,13 @@ export async function logoutWhatsApp() {
  * Inicializa conexão WhatsApp
  */
 export async function initWhatsApp() {
+    // LIMPEZA AUTOMÁTICA NO BOOT - Remove sessão antiga para gerar novo QR sempre
+    const sessionsDir = './sessions';
+    if (fs.existsSync(sessionsDir)) {
+        logger.warn('🗑️ Removendo sessão antiga para gerar novo QR Code...');
+        fs.rmSync(sessionsDir, { recursive: true, force: true });
+    }
+
     logger.info('Iniciando conexão WhatsApp...');
 
     // Carrega estado de autenticação

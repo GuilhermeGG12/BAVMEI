@@ -277,35 +277,11 @@ export default function ConfigPage() {
                                 <p className="text-sm text-gray-500 mt-4">
                                     Abra o WhatsApp → Menu → Dispositivos conectados → Conectar
                                 </p>
+                                <p className="text-xs text-gray-400 mt-2">
+                                    💡 Para gerar um novo QR Code, reinicie o container do WhatsApp
+                                </p>
                             </div>
                         )}
-
-                        {/* Botões de ação */}
-                        <div className="mt-6 flex gap-3">
-                            <button
-                                onClick={handleReconnect}
-                                disabled={actionLoading || whatsappStatus?.status === 'connected'}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'connected'
-                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                    : 'bg-emerald-500 text-white hover:bg-emerald-600'
-                                    }`}
-                            >
-                                <RefreshCw className={`w-4 h-4 ${actionLoading ? 'animate-spin' : ''}`} />
-                                Reconectar
-                            </button>
-
-                            <button
-                                onClick={handleDisconnect}
-                                disabled={actionLoading || whatsappStatus?.status === 'disconnected'}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'disconnected'
-                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                    : 'bg-red-500 text-white hover:bg-red-600'
-                                    }`}
-                            >
-                                <Power className="w-4 h-4" />
-                                Desconectar
-                            </button>
-                        </div>
                     </div>
                 </div>
             )}

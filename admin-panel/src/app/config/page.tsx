@@ -131,29 +131,6 @@ export default function ConfigPage() {
         }
     }
 
-    // Resetar sessão (limpa arquivos corrompidos)
-    const handleResetSession = async () => {
-        if (!confirm('Isso vai limpar a sessão atual e gerar um novo QR Code. Use isso se o QR Code não estiver conectando. Continuar?')) {
-            return
-        }
-
-        setActionLoading(true)
-        try {
-            const response = await fetch(`${whatsappUrl}/reset-session`, { method: 'POST' })
-            const data = await response.json()
-
-            if (data.success) {
-                setWhatsappStatus({ status: 'waiting_qr' })
-                setQrCode(null)
-                setTimeout(fetchWhatsAppStatus, 3000)
-            }
-        } catch (err) {
-            console.error('Erro ao resetar sessão:', err)
-        } finally {
-            setActionLoading(false)
-        }
-    }
-
     // Handle password change
     const handlePasswordChange = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -292,7 +269,7 @@ export default function ConfigPage() {
                         )}
 
                         {/* QR Code inline */}
-                        {qrCode && whatsappStatus?.status !== 'connected' && (
+                        {qrCode && (whatsappStatus?.status === 'waiting_qr' || whatsappStatus?.status === 'disconnected') && (
                             <div className="mt-6 p-6 bg-white rounded-lg border border-gray-200 text-center">
                                 <div className="inline-block p-4 bg-white rounded-lg shadow-inner border">
                                     <QRCodeSVG value={qrCode} size={200} level="M" />
@@ -300,28 +277,35 @@ export default function ConfigPage() {
                                 <p className="text-sm text-gray-500 mt-4">
                                     Abra o WhatsApp → Menu → Dispositivos conectados → Conectar
                                 </p>
-                                <p className="text-xs text-gray-400 mt-2">
-                                    ⚠️ QR Code não conectando? Use o botão abaixo para resetar
-                                </p>
-                                <button
-                                    onClick={handleResetSession}
-                                    disabled={actionLoading}
-                                    className="mt-4 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 mx-auto"
-                                >
-                                    {actionLoading ? (
-                                        <>
-                                            <Loader2 className="w-4 h-4 animate-spin" />
-                                            Resetando...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <RefreshCw className="w-4 h-4" />
-                                            Resetar Sessão
-                                        </>
-                                    )}
-                                </button>
                             </div>
                         )}
+
+                        {/* Botões de ação */}
+                        <div className="mt-6 flex gap-3">
+                            <button
+                                onClick={handleReconnect}
+                                disabled={actionLoading || whatsappStatus?.status === 'connected'}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'connected'
+                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                        : 'bg-emerald-500 text-white hover:bg-emerald-600'
+                                    }`}
+                            >
+                                <RefreshCw className={`w-4 h-4 ${actionLoading ? 'animate-spin' : ''}`} />
+                                Reconectar
+                            </button>
+
+                            <button
+                                onClick={handleDisconnect}
+                                disabled={actionLoading || whatsappStatus?.status === 'disconnected'}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'disconnected'
+                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                        : 'bg-red-500 text-white hover:bg-red-600'
+                                    }`}
+                            >
+                                <Power className="w-4 h-4" />
+                                Desconectar
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

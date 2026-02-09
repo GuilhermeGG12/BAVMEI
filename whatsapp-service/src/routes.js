@@ -16,7 +16,6 @@ import {
 import { logger } from './index.js';
 import express from 'express';
 import path from 'path';
-import fs from 'fs';
 
 /**
  * Configura rotas da API
@@ -80,44 +79,6 @@ export function setupRoutes(app) {
             res.json({ success: true, message: 'Sessão removida. Novo QR será gerado.' });
         } catch (error) {
             logger.error({ error: error.message }, 'Erro ao fazer logout');
-            res.status(500).json({ error: error.message });
-        }
-    });
-
-    /**
-     * POST /reset-session
-     * Reset completo - limpa arquivos de sessão corrompidos
-     * Útil quando QR Code não conecta devido a sessão antiga
-     */
-    app.post('/reset-session', async (req, res) => {
-        try {
-            logger.warn('🔄 Reset de sessão solicitado via API');
-
-            const sessionsDir = './sessions';
-
-            if (fs.existsSync(sessionsDir)) {
-                const files = fs.readdirSync(sessionsDir);
-                for (const file of files) {
-                    const filePath = path.join(sessionsDir, file);
-                    const stat = fs.statSync(filePath);
-                    if (stat.isDirectory()) {
-                        fs.rmSync(filePath, { recursive: true, force: true });
-                    } else {
-                        fs.unlinkSync(filePath);
-                    }
-                }
-                logger.info('✅ Arquivos de sessão removidos');
-            }
-
-            // Força logout para reiniciar conexão
-            await logoutWhatsApp();
-
-            res.json({
-                success: true,
-                message: 'Sessão resetada com sucesso. Aguarde novo QR Code.'
-            });
-        } catch (error) {
-            logger.error({ error: error.message }, 'Erro ao resetar sessão');
             res.status(500).json({ error: error.message });
         }
     });

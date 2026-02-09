@@ -269,7 +269,7 @@ export default function ConfigPage() {
                         )}
 
                         {/* QR Code inline */}
-                        {qrCode && (whatsappStatus?.status === 'waiting_qr' || whatsappStatus?.status === 'disconnected') && (
+                        {qrCode && whatsappStatus?.status !== 'connected' && (
                             <div className="mt-6 p-6 bg-white rounded-lg border border-gray-200 text-center">
                                 <div className="inline-block p-4 bg-white rounded-lg shadow-inner border">
                                     <QRCodeSVG value={qrCode} size={200} level="M" />
@@ -286,8 +286,8 @@ export default function ConfigPage() {
                                 onClick={handleReconnect}
                                 disabled={actionLoading || whatsappStatus?.status === 'connected'}
                                 className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'connected'
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-emerald-500 text-white hover:bg-emerald-600'
+                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                    : 'bg-emerald-500 text-white hover:bg-emerald-600'
                                     }`}
                             >
                                 <RefreshCw className={`w-4 h-4 ${actionLoading ? 'animate-spin' : ''}`} />
@@ -298,8 +298,8 @@ export default function ConfigPage() {
                                 onClick={handleDisconnect}
                                 disabled={actionLoading || whatsappStatus?.status === 'disconnected'}
                                 className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all ${whatsappStatus?.status === 'disconnected'
-                                        ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                                        : 'bg-red-500 text-white hover:bg-red-600'
+                                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                                    : 'bg-red-500 text-white hover:bg-red-600'
                                     }`}
                             >
                                 <Power className="w-4 h-4" />

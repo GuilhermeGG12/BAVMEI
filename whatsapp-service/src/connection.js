@@ -105,12 +105,14 @@ export async function logoutWhatsApp() {
         logger.error('Erro ao remover sessão:', e.message);
     }
 
+    sock = null;
     connectionStatus = 'disconnected';
     currentQR = null;
     io.emit('connection_status', { status: 'disconnected' });
 
     // Reinicia para gerar novo QR
-    await new Promise(r => setTimeout(r, 1000));
+    logger.info('🔄 Reiniciando serviço em 2s para gerar novo QR...');
+    await new Promise(r => setTimeout(r, 2000));
     await initWhatsApp();
 }
 

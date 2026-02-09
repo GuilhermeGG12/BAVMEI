@@ -131,6 +131,29 @@ export default function ConfigPage() {
         }
     }
 
+    // Resetar sessão (limpa arquivos corrompidos)
+    const handleResetSession = async () => {
+        if (!confirm('Isso vai limpar a sessão atual e gerar um novo QR Code. Use isso se o QR Code não estiver conectando. Continuar?')) {
+            return
+        }
+
+        setActionLoading(true)
+        try {
+            const response = await fetch(`${whatsappUrl}/reset-session`, { method: 'POST' })
+            const data = await response.json()
+
+            if (data.success) {
+                setWhatsappStatus({ status: 'waiting_qr' })
+                setQrCode(null)
+                setTimeout(fetchWhatsAppStatus, 3000)
+            }
+        } catch (err) {
+            console.error('Erro ao resetar sessão:', err)
+        } finally {
+            setActionLoading(false)
+        }
+    }
+
     // Handle password change
     const handlePasswordChange = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -278,8 +301,25 @@ export default function ConfigPage() {
                                     Abra o WhatsApp → Menu → Dispositivos conectados → Conectar
                                 </p>
                                 <p className="text-xs text-gray-400 mt-2">
-                                    💡 Para gerar um novo QR Code, reinicie o container do WhatsApp
+                                    ⚠️ QR Code não conectando? Use o botão abaixo para resetar
                                 </p>
+                                <button
+                                    onClick={handleResetSession}
+                                    disabled={actionLoading}
+                                    className="mt-4 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 mx-auto"
+                                >
+                                    {actionLoading ? (
+                                        <>
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                            Resetando...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <RefreshCw className="w-4 h-4" />
+                                            Resetar Sessão
+                                        </>
+                                    )}
+                                </button>
                             </div>
                         )}
                     </div>

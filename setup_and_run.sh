@@ -57,8 +57,15 @@ docker exec balcao-postgres psql -U balcao -d balcao -c "
 echo -e "${GREEN}🐍 Configurando Core Service...${NC}"
 cd core-service
 [ ! -f .env ] && cp ../.env.example .env && echo "⚠️ .env criado para Core. Edite se necessário."
-/usr/bin/python3 -m pip install -r requirements.txt 2>/dev/null || /usr/bin/python3 -m pip install fastapi uvicorn pydantic-settings asyncpg redis httpx openai jose passlib python-multipart
-/usr/bin/python3 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 > ../core.log 2>&1 &
+if [ ! -x .venv/bin/python ]; then
+    echo -e "${YELLOW}Criando ambiente virtual Python em core-service/.venv...${NC}"
+    python3 -m venv .venv || {
+        echo -e "${RED}Não foi possível criar o ambiente virtual. Instale python3-venv (ou python3-full) e tente novamente.${NC}"
+        exit 1
+    }
+fi
+.venv/bin/python -m pip install .
+.venv/bin/python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 > ../core.log 2>&1 &
 CORE_PID=$!
 cd ..
 

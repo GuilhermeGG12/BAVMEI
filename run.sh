@@ -24,7 +24,11 @@ fuser -k 8000/tcp 3006/tcp 3000/tcp 8080/tcp 2>/dev/null || true
 # 2. Inicialização do Core Service (Python)
 echo -e "${GREEN}🐍 Iniciando Core Service (Porta 8000)...${NC}"
 cd core-service
-/usr/bin/python3 -m uvicorn src.main:app --host 0.0.0.0 --port 8000 > core.log 2>&1 &
+if [ ! -x .venv/bin/python ]; then
+    echo -e "${RED}Ambiente virtual não encontrado. Execute ./setup_and_run.sh primeiro.${NC}"
+    exit 1
+fi
+.venv/bin/python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 > ../core.log 2>&1 &
 CORE_PID=$!
 cd ..
 

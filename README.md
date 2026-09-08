@@ -30,15 +30,38 @@ Bot de WhatsApp para atendimento automatizado a Microempreendedores Individuais 
 
 ## 🚀 Quick Start
 
+### Pré-requisitos
+
+- Docker e Docker Compose
+- Node.js e npm
+- Python 3.11 ou superior, com suporte a ambientes virtuais (`python3-venv` no Debian/Ubuntu)
+
+> O projeto instala as dependências Python em `core-service/.venv`, um ambiente virtual local. Isso evita o erro `externally-managed-environment` ao tentar instalar pacotes no Python gerenciado pelo sistema operacional.
+
 ```bash
 # 1. Copiar variáveis de ambiente
 cp .env.example .env
 
-# 2. Executar setup completo
+# 2. Executar setup completo (cria core-service/.venv automaticamente)
 ./setup_and_run.sh
 
 # 3. Ver QR code do WhatsApp
 # Acesse http://localhost:8080/scan_qr.html
+```
+
+Em Debian/Ubuntu, se a criação do ambiente virtual falhar, instale o suporte necessário e execute o setup novamente:
+
+```bash
+sudo apt update
+sudo apt install python3-venv
+./setup_and_run.sh
+```
+
+Não use `sudo pip install` nem `pip install --break-system-packages`: ambos podem alterar pacotes que pertencem ao sistema operacional. Para reinstalar apenas as dependências do Core Service manualmente, use:
+
+```bash
+cd core-service
+.venv/bin/python -m pip install .
 ```
 
 ## 📁 Estrutura
@@ -70,4 +93,3 @@ cp .env.example .env
 ## 📝 Licença
 
 Proprietário - Todos os direitos reservados.
-
